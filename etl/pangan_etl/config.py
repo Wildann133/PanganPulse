@@ -87,3 +87,12 @@ MONGO_DB_NAME = os.environ.get("MONGO_DB_NAME", "panganpulse")
 
 COLLECTION_PRICES = "regional_comparison_prices"    # 1 dokumen = 1 wilayah
 COLLECTION_SUMMARY = "regional_comparison_summary"  # 1 dokumen = 1 komoditas
+
+# ---------------------------------------------------------------------------
+# MinIO (Object Storage untuk arsip dataset mentah / staging)
+# ---------------------------------------------------------------------------
+MINIO_ENDPOINT = os.environ.get("MINIO_ENDPOINT", "localhost:9000")
+MINIO_ACCESS_KEY = os.environ.get("MINIO_ACCESS_KEY", "minioadmin")
+MINIO_SECRET_KEY = os.environ.get("MINIO_SECRET_KEY", "minioadmin")
+MINIO_SECURE = os.environ.get("MINIO_SECURE", "false").lower() == "true"
+MINIO_BUCKET_RAW = os.environ.get("MINIO_BUCKET_RAW", "raw")

@@ -34,6 +34,21 @@ services:
       ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/
       ME_CONFIG_BASICAUTH: "false"
 
+  # MinIO Object Storage (arsip dataset mentah):
+  # S3 API: http://localhost:9000 | Web Console: http://localhost:9001 (minioadmin / minioadmin)
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: panganpulse-minio
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
   # Airflow (orkestrasi pipeline ETL Regional Comparison): http://localhost:8080  (login admin / admin)
   # Pertama kali dijalankan butuh `--build` karena image dibuat dari docker/Dockerfile.airflow.
   airflow:
@@ -66,3 +81,4 @@ services:
 
 volumes:
   mongo_data:
+  minio_data:
