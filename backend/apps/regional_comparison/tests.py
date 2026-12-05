@@ -115,3 +115,17 @@ class FilterTest(TestCase):
         self.assertEqual(f.warna_selisih(100), "up")
         self.assertEqual(f.warna_selisih(-100), "down")
         self.assertEqual(f.warna_selisih(0), "t-ink2")
+
+class TemaBersamaTest(TestCase):
+    def test_semua_halaman_memuat_font_dan_tema_yang_sama(self):
+        with patch("apps.regional_comparison.services.get_db", return_value=seeded_db()):
+            halaman = [self.client.get(reverse("regional_comparison:index")),
+                       self.client.get(reverse("dashboard:home"))]
+        for resp in halaman:
+            self.assertContains(resp, "Plus+Jakarta+Sans")
+            self.assertContains(resp, "family=Inter")
+            self.assertContains(resp, "css/theme.css")
+
+    def test_dashboard_tidak_lagi_punya_style_inline(self):
+        resp = self.client.get(reverse("dashboard:home"))
+        self.assertNotContains(resp, "<style>")

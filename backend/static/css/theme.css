@@ -1,51 +1,109 @@
-/* Tema bersama PanganPulse (token warna + komponen) - isinya sama dengan <style> di dashboard/home.html.
-   Dipakai halaman Perbandingan Wilayah. Saat tim siap, home.html cukup memuat file ini
-   (hapus <style> inline-nya) supaya hanya ada satu sumber tampilan. */
-/* Token warna grafik (palet data-viz tervalidasi), terang & gelap mengikuti pengaturan sistem. */
+/* Tema bersama PanganPulse: warna + font sesuai pedoman desain, dipakai SEMUA halaman (dimuat di base.html).
+   Nama token (--plane, --surface, --ink, --naik, --turun, --seri, ...) sengaja dipertahankan
+   agar dashboard.js dan template lama tetap bekerja. */
+
+/* ---------- Palet ---------- */
 :root {
-    --plane: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
-    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11, 11, 11, 0.10);
-    --naik: #e34948; --turun: #2a78d6; --seri: #2a78d6; --note-bg: #fdf3dc; --btn-on: #0b0b0b; --btn-on-ink: #fcfcfb;
+    /* Pedoman desain */
+    --primary: #176B63;     /* Deep Teal   : identitas utama, navigasi, tombol */
+    --secondary: #347DB5;   /* Data Blue   : grafik, visualisasi, informasi */
+    --accent: #65B6A5;      /* Fresh Mint  : highlight dan elemen pendukung (bukan untuk teks) */
+    --warning: #E5A34B;
+    --danger: #D95757;
+
+    /* Pemetaan ke token yang sudah dipakai halaman */
+    --plane: #F2F5F4;       /* Background: Soft Gray */
+    --surface: #FFFFFF;     /* Surface */
+    --ink: #303B3A;         /* Text */
+    --ink2: #55615F;        /* teks sekunder (turunan dari Text) */
+    --muted: #66726F;       /* teks tersier / label (kontras 4,5:1) */
+    --grid: #DDE4E2; --axis: #C3CECB;
+    --border: rgba(48, 59, 58, 0.12);
+    --naik: var(--danger);              /* harga naik / lebih mahal */
+    --turun: var(--secondary);          /* harga turun / lebih murah */
+    --seri: var(--secondary);           /* warna seri grafik */
+    --naik-ink: #BB3D3D;                /* versi lebih gelap untuk TEKS kecil (kontras >= 4,5:1) */
+    --turun-ink: #2A6A9B;
+    --primary-ink: var(--primary);      /* warna primary untuk teks/tautan */
+    --note-bg: #FBF1DF; --note-border: rgba(229, 163, 75, 0.55);
+    --btn-on: var(--primary); --btn-on-ink: #FFFFFF;
+    --hover-row: rgba(101, 182, 165, 0.14);
+    --shadow: 0 1px 2px rgba(48, 59, 58, 0.05);
+
+    /* Font */
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-head: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     color-scheme: light;
 }
+/* Mode gelap: pedoman desain hanya mendefinisikan palet terang, jadi varian ini TURUNAN
+   (agar mode gelap yang sudah ada di dashboard tidak hilang). Hapus blok ini jika ingin selalu terang. */
 @media (prefers-color-scheme: dark) {
     :root {
-        --plane: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
-        --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10);
-        --naik: #e66767; --turun: #3987e5; --seri: #3987e5; --note-bg: #2b2412; --btn-on: #f0efec; --btn-on-ink: #1a1a19;
+        --plane: #0E1514; --surface: #172120; --ink: #E8EFEE; --ink2: #B7C4C1; --muted: #8D9B98;
+        --grid: #263230; --axis: #34423F; --border: rgba(255, 255, 255, 0.10);
+        --secondary: #5B9FD1; --danger: #E87878;
+        --naik-ink: #E87878; --turun-ink: #5B9FD1; --primary-ink: #5CC2B3;
+        --note-bg: #2B2412; --note-border: rgba(229, 163, 75, 0.40);
+        --hover-row: rgba(101, 182, 165, 0.16);
+        --shadow: none;
         color-scheme: dark;
     }
 }
-body { background: var(--plane); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0; }
+
+/* ---------- Dasar & tipografi ---------- */
 html, body { overflow-x: hidden; }
+body {
+    background: var(--plane); color: var(--ink);
+    font-family: var(--font-body); font-size: 14px; line-height: 1.5; font-weight: 400;
+}
+.t-h1 { font-family: var(--font-head); font-size: 1.75rem; font-weight: 700; line-height: 1.25; }        /* 28px / 700 */
+.t-card-title { font-family: var(--font-head); font-size: 1.125rem; font-weight: 600; line-height: 1.3; } /* 18px / 600 */
+.t-kpi { font-size: 1.75rem; font-weight: 700; line-height: 1.2; }                                       /* angka utama: Inter 700 */
+.num, .t-kpi, table.lengkap { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }     /* angka sejajar */
 .t-muted { color: var(--muted); }
 .t-ink2 { color: var(--ink2); }
-.label { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.num { font-variant-numeric: tabular-nums; }
-.control { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 0.9rem; max-width: 100%; min-width: 0; }
+.label { font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+
+/* ---------- Komponen ---------- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0; box-shadow: var(--shadow); }
+.control { font-family: inherit; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 14px; max-width: 100%; min-width: 0; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.seg button { background: var(--surface); color: var(--ink2); padding: 6px 12px; font-size: 0.9rem; border: 0; cursor: pointer; }
+.seg button { font-family: inherit; background: var(--surface); color: var(--ink2); padding: 6px 12px; font-size: 14px; font-weight: 500; border: 0; cursor: pointer; flex: 1; }
 .seg button[aria-pressed="true"] { background: var(--btn-on); color: var(--btn-on-ink); }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.field label, .field .label { font-size: 0.78rem; color: var(--ink2); }
+.field label, .field .label { font-size: 12px; color: var(--ink2); }
 .field .control { width: 100%; }
-.seg button { flex: 1; }
-.btn { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 0.9rem; cursor: pointer; }
+.btn { font-family: inherit; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 14px; font-weight: 500; cursor: pointer; }
 .btn:hover { border-color: var(--axis); }
-.btn:focus-visible, input.control:focus-visible { outline: 2px solid var(--seri); outline-offset: 2px; }
-.control:focus-visible, .seg button:focus-visible, summary:focus-visible { outline: 2px solid var(--seri); outline-offset: 2px; }
-.note { background: var(--note-bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 0.9rem; }
-.rank li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--grid); font-size: 0.92rem; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #FFFFFF; }
+.btn-primary:hover { border-color: var(--primary); filter: brightness(1.12); }
+.btn:focus-visible, input.control:focus-visible, .control:focus-visible, .seg button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--primary-ink); outline-offset: 2px; }
+.note { background: var(--note-bg); border: 1px solid var(--note-border); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+.rank li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--grid); font-size: 14px; }
 .rank li:last-child { border-bottom: 0; }
 .rank .n { color: var(--muted); width: 1.4em; display: inline-block; }
-table.lengkap { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+
+table.lengkap { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.lengkap th, table.lengkap td { padding: 8px 10px; border-bottom: 1px solid var(--grid); text-align: right; }
 table.lengkap th:first-child, table.lengkap td:first-child { text-align: left; }
 table.lengkap th { font-weight: 600; color: var(--ink2); }
-.arrow-up { color: var(--naik); } .arrow-down { color: var(--turun); }
+table.lengkap tbody tr:hover { background: var(--hover-row); }
+table.lengkap a { color: var(--primary-ink); text-decoration: underline dotted; text-underline-offset: 3px; }
+table.lengkap a:hover { text-decoration-style: solid; }
 
-.up { color: var(--naik); }     /* lebih mahal dari rata-rata */
-.down { color: var(--turun); }  /* lebih murah dari rata-rata */
-a.kembali { color: var(--ink2); text-decoration: none; font-size: 0.9rem; }
+.arrow-up { color: var(--naik); } .arrow-down { color: var(--turun); }
+.up { color: var(--naik); }       /* lebih mahal / naik */
+.down { color: var(--turun); }    /* lebih murah / turun */
+table.lengkap .up { color: var(--naik-ink); }     /* teks kecil di tabel: versi lebih gelap agar terbaca */
+table.lengkap .down { color: var(--turun-ink); }
+a.kembali { color: var(--primary-ink); text-decoration: none; font-size: 14px; font-weight: 500; }
 a.kembali:hover { text-decoration: underline; }
+
+/* ---------- Navigasi bersama (partials/navbar.html) ---------- */
+.pp-navbar { background: var(--surface); border-bottom: 1px solid var(--border); }
+.pp-nav { display: flex; align-items: center; gap: 24px; max-width: 72rem; margin: 0 auto; padding: 12px 16px; }
+.pp-brand { font-family: var(--font-head); font-weight: 700; font-size: 1.125rem; color: var(--primary-ink); text-decoration: none; }
+.pp-nav ul { display: flex; flex-wrap: wrap; gap: 20px; list-style: none; }
+.pp-nav ul a { color: var(--ink2); text-decoration: none; font-weight: 500; padding: 4px 0; border-bottom: 2px solid transparent; }
+.pp-nav ul a:hover { color: var(--primary-ink); border-bottom-color: var(--accent); }
+.pp-nav ul a[aria-current="page"] { color: var(--primary-ink); font-weight: 600; border-bottom-color: var(--primary-ink); }

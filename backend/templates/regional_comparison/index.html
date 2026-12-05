@@ -1,10 +1,9 @@
 {% extends "base.html" %}
-{% load static regional_filters %}
+{% load regional_filters %}
 
 {% block title %}PanganPulse · Perbandingan Harga Antarwilayah{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/theme.css' %}">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 
@@ -13,7 +12,7 @@
     <header>
         <a class="kembali" href="{% url 'dashboard:home' %}{% if periode %}?periode={{ periode }}{% endif %}">&larr; Ringkasan harga</a>
         <p class="label mt-2">PanganPulse</p>
-        <h1 class="text-2xl font-semibold">Perbandingan harga antarwilayah</h1>
+        <h1 class="t-h1">Perbandingan harga antarwilayah</h1>
         <p class="text-sm t-ink2">
             Harga rata-rata bulanan satu komoditas di seluruh wilayah: selisih harga, peringkat,
             dan tingkat disparitas (Coefficient of Variation).
@@ -52,7 +51,7 @@
                 </select>
             </div>
             <div class="field justify-end">
-                <button type="submit" class="btn" style="font-weight:600">Tampilkan</button>
+                <button type="submit" class="btn btn-primary">Tampilkan</button>
             </div>
         </form>
     </section>
@@ -68,22 +67,22 @@
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Angka ringkas">
         <div class="card">
             <p class="label">Termurah</p>
-            <p class="text-2xl font-semibold num down">{{ summary.harga_min|rupiah }}</p>
+            <p class="t-kpi num down">{{ summary.harga_min|rupiah }}</p>
             <p class="text-sm t-ink2">{{ summary.wilayah_termurah }}</p>
         </div>
         <div class="card">
             <p class="label">Termahal</p>
-            <p class="text-2xl font-semibold num up">{{ summary.harga_max|rupiah }}</p>
+            <p class="t-kpi num up">{{ summary.harga_max|rupiah }}</p>
             <p class="text-sm t-ink2">{{ summary.wilayah_termahal }}</p>
         </div>
         <div class="card">
             <p class="label">Selisih termahal &minus; termurah</p>
-            <p class="text-2xl font-semibold num">{{ summary.selisih_max_min_rp|rupiah }}</p>
+            <p class="t-kpi num">{{ summary.selisih_max_min_rp|rupiah }}</p>
             <p class="text-sm t-ink2">{{ summary.disparitas_persen|persen }} di atas harga termurah</p>
         </div>
         <div class="card">
             <p class="label">Coefficient of Variation (CV)</p>
-            <p class="text-2xl font-semibold num">{{ summary.cv_persen|persen }}</p>
+            <p class="t-kpi num">{{ summary.cv_persen|persen }}</p>
             <p class="text-sm t-ink2">Disparitas <strong>{{ summary.kategori_disparitas|default:"-" }}</strong>
                 &middot; rata-rata {{ summary.harga_rata2|rupiah }} ({{ summary.n_wilayah }} wilayah)</p>
         </div>
@@ -95,7 +94,7 @@
 
     <!-- GRAFIK PERINGKAT -->
     <section class="card" aria-labelledby="h-harga">
-        <h2 id="h-harga" class="font-semibold">Harga {{ komoditas }} per {{ level_label }} &mdash; {{ periode }}</h2>
+        <h2 id="h-harga" class="t-card-title">Harga {{ komoditas }} per {{ level_label }} &mdash; {{ periode }}</h2>
         {% if chart_note %}<p class="text-xs t-muted">{{ chart_note }}</p>{% endif %}
         <div id="chart-ranking" class="mt-2" style="height:24rem" role="img"
              aria-label="Diagram batang harga rata-rata per wilayah; angka lengkap ada di tabel di bawah"></div>
@@ -103,7 +102,7 @@
 
     <!-- TABEL PERINGKAT -->
     <details class="card" open>
-        <summary class="cursor-pointer font-semibold">Peringkat wilayah (1 = paling mahal)</summary>
+        <summary class="cursor-pointer t-card-title">Peringkat wilayah (1 = paling mahal)</summary>
         <div class="overflow-x-auto mt-3" style="max-height:32rem">
             <table class="lengkap num">
                 <thead>
@@ -141,7 +140,7 @@
 
     <!-- DISPARITAS ANTAR KOMODITAS -->
     <section class="card" aria-labelledby="h-cv">
-        <h2 id="h-cv" class="font-semibold">Komoditas dengan harga paling timpang antar {{ level_label|lower }} ({{ periode }})</h2>
+        <h2 id="h-cv" class="t-card-title">Komoditas dengan harga paling timpang antar {{ level_label|lower }} ({{ periode }})</h2>
         <div id="chart-cv" class="mt-2" style="height:28rem" role="img"
              aria-label="Diagram batang Coefficient of Variation per komoditas"></div>
     </section>
@@ -164,7 +163,7 @@
   var cv = JSON.parse(document.getElementById("data-cv").textContent);
   var css = getComputedStyle(document.documentElement);
   function v(n) { return css.getPropertyValue(n).trim(); }
-  var FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  var FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
   var cfg = { responsive: true, displayModeBar: false };
 
   function base(extra) {

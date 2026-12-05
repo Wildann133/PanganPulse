@@ -8,7 +8,7 @@
     var API = document.currentScript.dataset.api;
     var COMPARE = document.currentScript.dataset.compare || ""; // halaman Perbandingan Wilayah (opsional)
     var BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-    var FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+    var FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
     var ARAH = ["semua", "naik", "turun", "tetap"];
     var URUT = ["perubahan_desc", "perubahan_asc", "harga_desc", "nama"];
     var BAWAAN = { arah: "semua", urut: "perubahan_desc", cari: "", ukuran: "median" };
