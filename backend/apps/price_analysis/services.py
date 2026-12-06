@@ -31,6 +31,20 @@ def _format_date(val) -> str:
     return str(val)[:10]
 
 
+def _komoditas_ada(db, komoditas: str) -> bool:
+    """True bila komoditas ada di koleksi referensi, atau (fallback) di harga_pangan."""
+    if db.komoditas.find_one({"nama": komoditas}, {"_id": 1}) is not None:
+        return True
+    return db.harga_pangan.find_one({"komoditas": komoditas}, {"_id": 1}) is not None
+
+
+def _wilayah_ada(db, kabupaten_kota: str) -> bool:
+    """True bila kabupaten/kota ada di koleksi referensi, atau (fallback) di harga_pangan."""
+    if db.wilayah.find_one({"kabupaten_kota": kabupaten_kota}, {"_id": 1}) is not None:
+        return True
+    return db.harga_pangan.find_one({"kabupaten_kota": kabupaten_kota}, {"_id": 1}) is not None
+
+
 def get_filter_options() -> dict:
     """
     Mengambil daftar whitelist komoditas, wilayah (kabupaten_kota & provinsi),
@@ -105,14 +119,15 @@ def get_price_trend(
     if start_dt and end_dt and start_dt > end_dt:
         raise ValueError("Tanggal mulai (start_date) tidak boleh lebih besar dari tanggal akhir (end_date).")
 
-    # Validasi whitelist sesuai desain keamanan sistem
-    options = get_filter_options()
-    if options["komoditas"] and komoditas not in options["komoditas"]:
+    db = get_db()
+
+    # Validasi whitelist sesuai desain keamanan sistem (cek langsung per nilai,
+    # tanpa memuat ulang seluruh daftar opsi filter di setiap request).
+    if not _komoditas_ada(db, komoditas):
         raise ValueError(f"Komoditas tidak valid: {komoditas}")
-    if options["kabupaten_kota"] and kabupaten_kota not in options["kabupaten_kota"]:
+    if not _wilayah_ada(db, kabupaten_kota):
         raise ValueError(f"Wilayah (kabupaten/kota) tidak valid: {kabupaten_kota}")
 
-    db = get_db()
     match_stage: dict = {
         "komoditas": komoditas,
         "kabupaten_kota": kabupaten_kota,

@@ -1,0 +1,10 @@
+# Normalisasi line ending: simpan LF di repository, supaya diff tidak penuh perubahan CRLF/LF
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# File biner / data besar: jangan diubah line ending-nya
+*.csv -text
+*.sqlite3 binary
+*.png binary
+*.jpg binary
+*.pdf binary

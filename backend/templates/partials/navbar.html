@@ -6,6 +6,7 @@
         <ul>
             <li><a href="{% url 'dashboard:home' %}"{% if current == 'dashboard' %} aria-current="page"{% endif %}>Ringkasan Harga</a></li>
             <li><a href="{% url 'regional_comparison:index' %}"{% if current == 'regional_comparison' %} aria-current="page"{% endif %}>Perbandingan Wilayah</a></li>
+            <li><a href="{% url 'price_analysis:index' %}"{% if current == 'price_analysis' %} aria-current="page"{% endif %}>Analisis Tren Harga</a></li>
         </ul>
     </nav>
 </header>
