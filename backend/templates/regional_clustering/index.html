@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}PanganPulse · Peta Klaster Harga{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/regional_clustering.css' %}">
+
+<main id="rc-root"
+      class="mx-auto max-w-6xl px-4 py-8 flex flex-col gap-5 min-w-0"
+      data-url-data="{% static 'regional_clustering/monthly.json' %}"
+      data-url-geo="{% static 'regional_clustering/provinces.geojson' %}">
+
+    <header>
+        <a class="kembali" href="{% url 'dashboard:home' %}">&larr; Ringkasan harga</a>
+        <p class="label mt-2">PanganPulse</p>
+        <h1 class="t-h1">Peta klaster harga</h1>
+        <p class="text-sm t-ink2">
+            Membandingkan tingkat harga satu komoditas antarprovinsi pada bulan yang sama.
+            Indeks 100 berarti setara dengan median seluruh provinsi; provinsi dikelompokkan
+            menjadi tiga klaster (relatif rendah, menengah, relatif tinggi) dari seluruh data
+            bulanan komoditas tersebut.
+        </p>
+    </header>
+
+    <section class="card" aria-label="Filter">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="field">
+                <label for="rc-commodity">Komoditas</label>
+                <select id="rc-commodity" class="control"></select>
+            </div>
+            <div class="field">
+                <label for="rc-month">Bulan</label>
+                <select id="rc-month" class="control"></select>
+            </div>
+            <div class="field">
+                <label for="rc-model">Algoritma</label>
+                <select id="rc-model" class="control"></select>
+            </div>
+            <div class="field">
+                <label for="rc-province">Detail provinsi</label>
+                <select id="rc-province" class="control"></select>
+            </div>
+        </div>
+    </section>
+
+    <div id="rc-error" class="note" role="alert" hidden></div>
+
+    <section class="card" aria-label="Peta">
+        <svg id="rc-map" class="rc-map" viewBox="0 0 1040 395" role="img"
+             aria-label="Peta tingkat harga relatif 38 provinsi"></svg>
+        <div id="rc-legend" class="rc-legend" aria-label="Legenda"></div>
+        <p id="rc-summary" class="text-sm t-ink2 mt-3" aria-live="polite">Memuat peta&hellip;</p>
+    </section>
+
+    <section class="card" aria-label="Detail provinsi">
+        <h2 class="t-card-title" id="rc-detail-title">Detail provinsi</h2>
+        <p id="rc-detail" class="text-sm t-ink2" aria-live="polite">Pilih provinsi pada peta atau dari daftar.</p>
+    </section>
+
+    <p class="text-xs t-muted">
+        Klaster dihitung dari seluruh data harga bulanan kabupaten/kota (bukan sampel).
+        Batas provinsi: <a href="https://github.com/denyherianto/indonesia-geojson-topojson-maps-with-38-provinces">Indonesia GeoJSON &amp; TopoJSON Maps</a>
+        &middot; <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+    </p>
+</main>
+
+<script src="{% static 'js/regional_clustering.js' %}"></script>
+{% endblock %}

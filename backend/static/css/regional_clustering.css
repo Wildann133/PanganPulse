@@ -1,0 +1,18 @@
+/* Peta Klaster Harga. Semua warna memakai token dari theme.css, jadi mode gelap ikut otomatis. */
+:root {
+    --cl-0: var(--turun);      /* harga relatif rendah */
+    --cl-1: var(--warning);    /* menengah */
+    --cl-2: var(--naik);       /* harga relatif tinggi */
+    --cl-3: var(--grid);       /* data kurang */
+}
+
+.rc-map { display: block; width: 100%; height: auto; }
+.rc-map path { stroke: var(--axis); stroke-width: 0.6; fill-rule: evenodd; cursor: pointer; }
+.rc-map path:hover, .rc-map path:focus-visible, .rc-map path.is-selected { stroke: var(--ink); stroke-width: 1.6; outline: none; }
+.rc-fill-0 { fill: var(--cl-0); }
+.rc-fill-1 { fill: var(--cl-1); }
+.rc-fill-2 { fill: var(--cl-2); }
+.rc-fill-3 { fill: var(--cl-3); }
+
+.rc-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px; font-size: 13px; color: var(--ink2); }
+.rc-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--border); }
