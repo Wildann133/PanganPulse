@@ -393,6 +393,8 @@ Proses pembentukan klaster dilakukan melalui beberapa tahap:
 
 Provinsi yang memiliki kurang dari tiga provinsi pembanding atau tidak memiliki observasi pada bulan yang dipilih akan ditampilkan dengan status **Data kurang**.
 
+Di bawah filter, halaman juga menampilkan **nama komoditas pada file sumber** untuk tahun bulan yang dipilih, karena pipeline menyamakan nama antartahun. Contohnya `GULA PASIR` pada 2025 dan `GULA PASIR CURAH` pada 2026. Nama ini dibaca dari kolom `Komoditas` file mentah di `etl/data/dataset/` (opsi `--raw-dir` pada skrip untuk folder lain).
+
 ### Membuat Ulang Data Klaster
 
 File `monthly.json` sudah tersedia di repository sehingga halaman Peta Klaster Harga dapat langsung digunakan tanpa menjalankan proses clustering kembali.
@@ -437,7 +439,7 @@ Terdapat dua kelompok pengujian:
 
 ### 1. Tes Django
 
-Menjalankan 45 tes untuk aplikasi backend:
+Menjalankan 46 tes untuk aplikasi backend:
 
 ```powershell
 cd backend
@@ -447,7 +449,7 @@ cd ..
 
 ### 2. Tes ETL
 
-Menjalankan 25 tes untuk pipeline ETL, klaster, dan skrip `run_all.py`. Pengujian menggunakan `mongomock` sebagai mock MongoDB sehingga tidak membutuhkan koneksi ke database yang sebenarnya.
+Menjalankan 28 tes untuk pipeline ETL, klaster, dan skrip `run_all.py`. Pengujian menggunakan `mongomock` sebagai mock MongoDB sehingga tidak membutuhkan koneksi ke database yang sebenarnya.
 
 ```powershell
 cd etl

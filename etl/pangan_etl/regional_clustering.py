@@ -25,7 +25,7 @@ from sklearn.cluster import AgglomerativeClustering, KMeans
 from sklearn.metrics import silhouette_score
 from sklearn.mixture import GaussianMixture
 
-from .config import MONTHLY_PRICES_CSV
+from .config import COMMODITY_MAPPING, MONTHLY_PRICES_CSV, RAW_DIR, RAW_FILES, SOURCE_FORMATS
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT = ROOT / "backend" / "static" / "regional_clustering" / "monthly.json"
@@ -61,6 +61,33 @@ def load_monthly_prices(path=MONTHLY_PRICES_CSV) -> pd.DataFrame:
             "cd etl && python -m pangan_etl.run_pipeline --skip-minio --skip-load"
         )
     return pd.read_csv(path)
+
+
+def source_names(raw_dir=RAW_DIR, aliases=None) -> dict:
+    """
+    Nama komoditas ASLI pada file sumber, per tahun, untuk tiap nama komoditas standar.
+    Contoh: {"GULA PASIR": {"2025": "GULA PASIR", "2026": "GULA PASIR CURAH"}}.
+    Dibaca dari kolom Komoditas file mentah (hanya satu kolom, jadi cepat); file yang
+    tidak ada dilewati.
+    """
+    mapping = {**COMMODITY_MAPPING, **(EXTRA_ALIASES if aliases is None else aliases)}
+    found = {}
+    for filename in RAW_FILES:
+        path = Path(raw_dir) / filename
+        if not path.exists():
+            continue
+        year = "2026" if "2026" in filename else "2025"
+        fmt = SOURCE_FORMATS[filename]
+        column = pd.read_csv(
+            path, sep=fmt["sep"], encoding=fmt["encoding"], dtype="string",
+            usecols=lambda c: c.strip() == "Komoditas",
+        ).iloc[:, 0]
+        for raw in column.dropna().str.strip().str.upper().unique():
+            found.setdefault(mapping.get(raw, raw), {}).setdefault(year, set()).add(raw)
+    return {
+        standard: {year: " / ".join(sorted(names)) for year, names in years.items()}
+        for standard, years in found.items()
+    }
 
 
 def province_prices(monthly: pd.DataFrame, aliases=None) -> pd.DataFrame:
@@ -116,7 +143,7 @@ def cluster_ratios(x: np.ndarray):
 
 
 def build_result(monthly: pd.DataFrame, min_months: int = MIN_MONTHS,
-                 min_provinces: int = MIN_PROVINCES) -> dict:
+                 min_provinces: int = MIN_PROVINCES, names: dict = None) -> dict:
     local = add_relative_index(province_prices(monthly))
     keep = select_commodities(local, min_months)
     local = local[local["komoditas"].isin(keep)].copy()
@@ -131,6 +158,8 @@ def build_result(monthly: pd.DataFrame, min_months: int = MIN_MONTHS,
         for name, values in labels.items():
             local.loc[eligible.index, name] = values
         catalog[commodity] = {"months": sorted(rows["periode"].unique()), "scores": scores}
+        if names and commodity in names:
+            catalog[commodity]["sourceNames"] = names[commodity]
 
     local = local.sort_values(["komoditas", "periode", "provinsi"])
     columns = ["periode", "provinsi", "komoditas", "price", "regions", "ratio", *MODEL_NAMES]
@@ -168,11 +197,16 @@ def main(argv=None):
     parser.add_argument("--input", default=str(MONTHLY_PRICES_CSV),
                         help="regional_monthly_prices.csv (hasil pipeline ETL)")
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT), help="berkas JSON keluaran")
+    parser.add_argument("--raw-dir", default=str(RAW_DIR),
+                        help="folder CSV mentah (untuk nama komoditas pada sumber)")
     parser.add_argument("--min-months", type=int, default=MIN_MONTHS)
     parser.add_argument("--min-provinces", type=int, default=MIN_PROVINCES)
     args = parser.parse_args(argv)
 
-    result = build_result(load_monthly_prices(args.input), args.min_months, args.min_provinces)
+    names = source_names(args.raw_dir)
+    if not names:
+        print(f"Peringatan: tidak ada file mentah di {args.raw_dir}; nama pada sumber tidak disertakan.")
+    result = build_result(load_monthly_prices(args.input), args.min_months, args.min_provinces, names)
     path = write_result(result, args.output)
     print(f"{len(result['commodities'])} komoditas, {len(result['rows'])} baris "
           f"({result['months'][0]} s.d. {result['latest_month']}) -> {path}")

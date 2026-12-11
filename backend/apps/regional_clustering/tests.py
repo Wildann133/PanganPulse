@@ -21,6 +21,7 @@ class RegionalClusteringPageTests(SimpleTestCase):
         self.assertContains(response, "Peta klaster harga")
         self.assertContains(response, "regional_clustering/monthly.json")
         self.assertContains(response, "regional_clustering.js")
+        self.assertContains(response, 'id="rc-source"')
 
     def test_url_is_klaster_wilayah(self):
         self.assertEqual(reverse("regional_clustering:index"), "/klaster-wilayah/")
@@ -83,3 +84,11 @@ class RegionalClusteringDataTests(SimpleTestCase):
             self.assertTrue(info["months"], name)
             self.assertTrue(set(info["months"]) <= set(self.data["months"]), name)
             self.assertTrue(info["scores"], name)
+
+    def test_source_names_are_kept_per_year(self):
+        """Nama komoditas asli pada file sumber (mis. GULA PASIR CURAH pada 2026) tetap tersedia."""
+        for name, info in self.data["commodities"].items():
+            self.assertTrue(info.get("sourceNames"), name)
+        self.assertEqual(self.data["commodities"]["GULA PASIR"]["sourceNames"],
+                         {"2025": "GULA PASIR", "2026": "GULA PASIR CURAH"})
+

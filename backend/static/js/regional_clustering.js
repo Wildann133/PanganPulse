@@ -10,7 +10,7 @@
     function $(id) { return document.getElementById(id); }
     var el = {
         commodity: $("rc-commodity"), month: $("rc-month"), model: $("rc-model"), province: $("rc-province"),
-        map: $("rc-map"), legend: $("rc-legend"), summary: $("rc-summary"),
+        source: $("rc-source"), map: $("rc-map"), legend: $("rc-legend"), summary: $("rc-summary"),
         detailTitle: $("rc-detail-title"), detail: $("rc-detail"), error: $("rc-error")
     };
 
@@ -111,6 +111,11 @@
                 shape.path.firstChild.textContent = tip;
                 shape.path.setAttribute("aria-label", tip);
             });
+
+            // Nama komoditas pada file sumber untuk tahun bulan terpilih (pipeline menyamakan nama antartahun).
+            var sourceName = info.sourceNames && info.sourceNames[month.slice(0, 4)];
+            el.source.textContent = !monthRows.length ? "Tidak ada observasi untuk bulan ini."
+                : sourceName ? "Nama pada sumber: " + sourceName : "";
 
             var score = info.scores[model];
             el.summary.textContent = (shapes.size - counts[NO_DATA]) + "/" + shapes.size + " provinsi berklaster" +

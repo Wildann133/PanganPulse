@@ -95,3 +95,33 @@ def test_main_writes_json(tmp_path):
 def test_missing_input_gives_helpful_error(tmp_path):
     with pytest.raises(FileNotFoundError, match="run_pipeline"):
         rc.load_monthly_prices(tmp_path / "tidak-ada.csv")
+
+
+def _write_raw(raw_dir, filename, names, encoding="utf-8-sig", sep=","):
+    header = sep.join(["No", "Kode Provinsi", "Provinsi", "Kode Daerah", "Kabupaten Kota", "Komoditas", "01/01/25"])
+    lines = [header] + [sep.join(["1", "11", "ACEH", "1101", "KAB X", name, "1000"]) for name in names]
+    (raw_dir / filename).write_text("\n".join(lines) + "\n", encoding=encoding)
+
+
+def test_source_names_reads_original_names_per_year(tmp_path):
+    long_name = next(iter(rc.EXTRA_ALIASES))
+    _write_raw(tmp_path, "januari.csv", ["GULA PASIR", "BERAS MEDIUM", long_name])
+    _write_raw(tmp_path, "data-2026.csv", ["GULA PASIR CURAH", "BERAS MEDIUM", "IKAN KEMBUNG"],
+               encoding="utf-16", sep="\t")
+    names = rc.source_names(tmp_path)
+    assert names["GULA PASIR"] == {"2025": "GULA PASIR", "2026": "GULA PASIR CURAH"}
+    assert names["BERAS MEDIUM"] == {"2025": "BERAS MEDIUM", "2026": "BERAS MEDIUM"}
+    assert names["IKAN KEMBUNG"] == {"2025": long_name, "2026": "IKAN KEMBUNG"}
+
+
+def test_source_names_empty_when_raw_files_missing(tmp_path):
+    assert rc.source_names(tmp_path) == {}
+
+
+def test_build_result_includes_source_names_when_given():
+    months = tuple(f"2025-{m:02d}" for m in range(1, 13))
+    names = {"BERAS MEDIUM": {"2025": "BERAS MEDIUM", "2026": "BERAS MEDIUM X"}}
+    result = rc.build_result(make_monthly(months=months), min_months=12, names=names)
+    assert result["commodities"]["BERAS MEDIUM"]["sourceNames"] == names["BERAS MEDIUM"]
+    no_names = rc.build_result(make_monthly(months=months), min_months=12)
+    assert "sourceNames" not in no_names["commodities"]["BERAS MEDIUM"]
