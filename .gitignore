@@ -10,9 +10,10 @@ media/
 .idea/
 Deskripsi projek banjut.pdf
 .venv-1/
-etl/data/processed/data-2026_cleaned.csv
-etl/data/processed/harga_pangan_2025_2026.csv
-etl/data/processed/harga_pangan_2025_2026_normalized.csv
-etl/data/processed/regional_monthly_prices.csv
-etl/data/processed/regional_comparison_prices.csv
-etl/data/processed/regional_comparison_summary.csv
+
+# Hasil olahan ETL (besar, bisa dibuat ulang dengan ETL.ipynb / pipeline ETL)
+etl/data/processed/*
+!etl/data/processed/.gitkeep
+
+# Node (hanya untuk membangun tailwind.css)
+node_modules/
