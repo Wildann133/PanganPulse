@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Tes Django
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+      - name: Django system check
+        run: python manage.py check
+        working-directory: backend
+      - name: Tes
+        run: python manage.py test apps
+        working-directory: backend
+
+  etl:
+    name: Tes ETL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: etl/requirements.txt
+      - run: pip install -r etl/requirements.txt
+      - name: Tes
+        run: python -m pytest tests -q
+        working-directory: etl
+
+  assets:
+    name: tailwind.css terbaru (peringatan)
+    runs-on: ubuntu-latest
+    # Tidak memblokir: keluaran Tailwind bisa sedikit berbeda antarmesin. Jika gagal,
+    # jalankan perintah build di README (bagian Gaya Tampilan) lalu commit tailwind.css.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Bangun ulang tailwind.css
+        run: npx --yes tailwindcss@3.4.17 -c tailwind.config.js -i static/css/tailwind.input.css -o static/css/tailwind.css --minify
+        working-directory: backend
+      - name: Pastikan tidak ada perubahan
+        run: git diff --exit-code backend/static/css/tailwind.css
