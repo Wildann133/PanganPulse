@@ -4,152 +4,124 @@
 {% block title %}PanganPulse · Ringkasan Harga{% endblock %}
 
 {% block content %}
-
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
-
-<main class="mx-auto max-w-6xl px-4 py-8 flex flex-col gap-5 min-w-0">
-
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+<main class="dash">
     <header>
-        <div>
-            <p class="label">PanganPulse</p>
-            <h1 class="t-h1">Ringkasan harga pangan</h1>
-            <p id="subjudul" class="text-sm t-ink2">Memuat data…</p>
-        </div>
+        <h1 class="t-h1">Ringkasan harga pangan</h1>
+        <p id="subjudul" class="t-ink2"></p>
     </header>
 
-    <section class="card" aria-labelledby="h-kalimat">
-        <h2 id="h-kalimat" class="label">Kabar harga</h2>
-        <div aria-live="polite">
-            <p id="kabar-judul" class="t-h1 mt-1">Memuat kabar harga…</p>
-            <div id="kabar-isi"></div>
-        </div>
-    </section>
-
-    {% include "partials/daerahku.html" with isi="daerah-isi" %}
-
-    <section class="card" aria-label="Filter">
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="field"><label for="periode">Periode</label><select id="periode" class="control"></select></div>
-            <div class="field"><label for="cari">Cari komoditas</label><input id="cari" type="search" class="control" placeholder="mis. cabai" maxlength="40" autocomplete="off"></div>
-            <div class="field col-span-2">
-                <span class="label" id="l-arah">Arah perubahan</span>
-                <div class="seg" role="group" aria-labelledby="l-arah">
-                    <button type="button" data-arah="semua" aria-pressed="true">Semua</button>
-                    <button type="button" data-arah="naik" aria-pressed="false">Naik</button>
-                    <button type="button" data-arah="turun" aria-pressed="false">Turun</button>
-                    <button type="button" data-arah="tetap" aria-pressed="false">Tetap</button>
+    <section class="card filter" aria-label="Filter">
+        <div class="kepala">
+            <h2 class="t-card-title">Filter</h2>
+            <div class="aksi">
+                <div class="seg" role="group" aria-label="Ukuran harga">
+                    <button type="button" data-ukuran="rata_rata" aria-pressed="true">Rata-rata</button>
+                    <button type="button" data-ukuran="median" aria-pressed="false">Median</button>
                 </div>
+                <button type="button" id="dk-hapus" class="btn">↺ Reset</button>
             </div>
         </div>
-        <details id="opsi-lanjutan" class="mt-3">
-            <summary class="cursor-pointer text-sm t-ink2">Opsi lanjutan</summary>
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
-                <div class="field"><label for="pembanding">Dibandingkan dengan</label><select id="pembanding" class="control"></select></div>
-                <div class="field">
-                    <span class="label" id="l-ukuran">Ukuran harga</span>
-                    <div class="seg" role="group" aria-labelledby="l-ukuran">
-                        <button type="button" id="u-median" aria-pressed="true">Median</button>
-                        <button type="button" id="u-rata_rata" aria-pressed="false">Rata-rata</button>
-                    </div>
+        <div class="kelompok-baris">
+            <fieldset class="kelompok" id="daerahku" data-api="{% url 'dashboard:api_daerah' %}" hidden>
+                <legend>Wilayah</legend>
+                <label for="dk-provinsi">Provinsi</label><select id="dk-provinsi" class="control"></select>
+                <label for="dk-kabupaten">Kab/Kota</label><select id="dk-kabupaten" class="control"></select>
+            </fieldset>
+            <fieldset class="kelompok">
+                <legend>Waktu</legend>
+                <label for="periode">Periode</label><select id="periode" class="control"></select>
+                <label for="pembanding">Banding</label><select id="pembanding" class="control"></select>
+            </fieldset>
+            <fieldset class="kelompok">
+                <legend>Komoditas</legend>
+                <label for="komoditas">Pilih</label><select id="komoditas" class="control"></select>
+                <label for="ambang">Tandai</label>
+                <select id="ambang" class="control">
+                    <option value="0">0% (tanpa tanda)</option>
+                    <optgroup label="Naik">
+                        <option value="naik:5">Naik +5% atau lebih</option>
+                        <option value="naik:10" selected>Naik +10% atau lebih</option>
+                        <option value="naik:15">Naik +15% atau lebih</option>
+                        <option value="naik:20">Naik +20% atau lebih</option>
+                    </optgroup>
+                    <optgroup label="Turun">
+                        <option value="turun:5">Turun −5% atau lebih</option>
+                        <option value="turun:10">Turun −10% atau lebih</option>
+                        <option value="turun:15">Turun −15% atau lebih</option>
+                        <option value="turun:20">Turun −20% atau lebih</option>
+                    </optgroup>
+                    <optgroup label="Naik atau turun">
+                        <option value="semua:5">Naik atau turun ±5% atau lebih</option>
+                        <option value="semua:10">Naik atau turun ±10% atau lebih</option>
+                        <option value="semua:15">Naik atau turun ±15% atau lebih</option>
+                        <option value="semua:20">Naik atau turun ±20% atau lebih</option>
+                    </optgroup>
+                </select>
+            </fieldset>
+        </div>
+    </section>
+
+    <p id="pesan" class="note" hidden></p>
+
+    <section class="blok" aria-live="polite">
+        <p id="kalimat" class="kalimat"></p>
+        <div class="arah"><span id="n-naik" class="up"></span><div id="batang-arah"></div><span id="n-turun" class="down"></span></div>
+        <div class="kartu-baris" id="kartu"></div>
+    </section>
+
+    <section class="blok" id="blok-grafik">
+        <div class="grafik-baris">
+            <div class="card">
+                <div class="kepala">
+                    <h2 class="t-card-title">Tren harga</h2>
+                    <a class="tautan" id="ke-tren" href="#">Harga harian →</a>
                 </div>
-                <div class="field"><label for="ambang">Lonjakan jika naik ≥</label><select id="ambang" class="control"></select></div>
-                <div class="field">
-                    <label for="urut">Urutkan</label>
-                    <select id="urut" class="control">
-                        <option value="perubahan_desc">Kenaikan terbesar dulu</option>
-                        <option value="perubahan_asc">Penurunan terbesar dulu</option>
-                        <option value="harga_desc">Harga tertinggi dulu</option>
-                        <option value="nama">Nama A–Z</option>
-                    </select>
+                <div id="grafik-kapan" class="grafik"></div>
+            </div>
+            <div class="card">
+                <div class="kepala">
+                    <h2 class="t-card-title">Sebaran antarprovinsi</h2>
+                    <span class="kanan"><a class="tautan" id="ke-peta" href="#">Peta →</a><a class="tautan" id="ke-banding" href="#">Perbandingan →</a></span>
                 </div>
+                <div id="grafik-mana" class="grafik"></div>
             </div>
-        </details>
-        <div class="flex flex-wrap items-center justify-between gap-2 mt-3">
-            <p id="hitung" class="text-xs t-ink2"></p>
-            <button type="button" id="reset" class="btn">Atur ulang filter</button>
         </div>
     </section>
 
-    <div id="pesan" class="note" role="status" hidden></div>
-
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Angka ringkas">
-        <div class="card">
-            <p class="label">Komoditas dipantau</p>
-            <p id="kpi-jumlah" class="t-kpi num">–</p>
-            <p id="kpi-jumlah-sub" class="text-sm t-ink2">&nbsp;</p>
+    <section class="card">
+        <div class="kepala">
+            <h2 class="t-card-title">Semua komoditas</h2>
         </div>
-        <div class="card">
-            <p class="label">Kenaikan terbesar</p>
-            <p class="t-kpi num"><span class="arrow-up" aria-hidden="true">▲</span> <span id="kpi-naik-nilai">–</span></p>
-            <p id="kpi-naik-nama" class="text-sm t-ink2">&nbsp;</p>
-        </div>
-        <div class="card">
-            <p class="label">Penurunan terbesar</p>
-            <p class="t-kpi num"><span class="arrow-down" aria-hidden="true">▼</span> <span id="kpi-turun-nilai">–</span></p>
-            <p id="kpi-turun-nama" class="text-sm t-ink2">&nbsp;</p>
-        </div>
-        <div class="card">
-            <p class="label">Data terakhir</p>
-            <p id="kpi-data" class="t-kpi num">–</p>
-            <p id="kpi-data-sub" class="text-sm t-ink2">&nbsp;</p>
-        </div>
-    </section>
-
-    <section class="card" aria-labelledby="h-perubahan">
-        <h2 id="h-perubahan" class="t-card-title">Perubahan harga per komoditas</h2>
-        <p id="lonjakan" class="text-sm t-ink2 mb-2">&nbsp;</p>
-        <div id="grafik-perubahan" role="img" aria-label="Diagram batang perubahan harga per komoditas; angka lengkap ada di tabel di bawah"></div>
-    </section>
-
-    <div class="grid lg:grid-cols-2 gap-5">
-        <section class="card" aria-labelledby="h-tren">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <h2 id="h-tren" class="t-card-title">Tren harga bulanan</h2>
-                <select id="pilih-komoditas" class="control" aria-label="Pilih komoditas untuk tren"></select>
-            </div>
-            <div id="grafik-tren" role="img" aria-label="Grafik garis harga bulanan satu komoditas"></div>
-            <p class="text-xs t-muted mt-1">Hanya bulan yang datanya lengkap. Komoditas 2025 berjumlah 27, 2026 berjumlah 17.</p>
-        </section>
-
-        <section class="card" aria-labelledby="h-peringkat">
-            <h2 id="h-peringkat" class="t-card-title">Harga tertinggi dan terendah</h2>
-            <p id="peringkat-sub" class="text-xs t-muted mb-3">&nbsp;</p>
-            <div class="grid sm:grid-cols-2 gap-5">
-                <div><p class="label mb-1">Tertinggi</p><ol id="tertinggi" class="rank"></ol></div>
-                <div><p class="label mb-1">Terendah</p><ol id="terendah" class="rank"></ol></div>
-            </div>
-            <p class="text-xs t-muted mt-3">Satuan tidak tercatat di data sumber, jadi harga antarkomoditas tidak sepenuhnya sebanding. Gunakan persen perubahan untuk membandingkan.</p>
-        </section>
-    </div>
-
-    <section class="card" aria-labelledby="h-wilayah">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="h-wilayah" class="t-card-title">Wilayah yang harganya melonjak</h2>
-            <select id="tingkat-wilayah" class="control" aria-label="Tingkat wilayah">
-                <option value="provinsi">Antarprovinsi</option>
-                <option value="kabupaten_kota">Kabupaten/kota</option>
-            </select>
-        </div>
-        <p id="wilayah-ket" class="text-sm t-ink2" role="status">Memuat…</p>
-        <ul id="wilayah-daftar" class="rank mt-1"></ul>
-        <button type="button" id="wilayah-semua" class="btn mt-2" hidden>Tampilkan lebih banyak</button>
-    </section>
-
-    <details class="card" open>
-        <summary class="cursor-pointer t-card-title">Tabel data komoditas</summary>
-        <div class="overflow-x-auto mt-3">
-            <table class="lengkap num" id="tabel">
-                <thead><tr><th>Komoditas</th><th id="th-sekarang">Periode</th><th id="th-pembanding">Pembanding</th><th>Perubahan</th><th>Rentang antarwilayah</th><th>Wilayah</th></tr></thead>
-                <tbody></tbody>
+        <div class="gulir">
+            <table class="lengkap ringkas">
+                <thead><tr id="kepala-tabel"></tr></thead>
+                <tbody id="isi-tabel"></tbody>
             </table>
         </div>
-    </details>
+    </section>
 
-    <footer class="text-xs t-muted">
-        Sumber: data.go.id, nilai harga rata-rata barang kebutuhan pokok, diolah lewat ETL ke MongoDB.
-        Median dihitung dari semua pengamatan harian seluruh wilayah dalam satu bulan.
-    </footer>
+    <section class="card">
+        <div class="kepala">
+            <h2 class="t-card-title" id="judul-lonjak">Wilayah yang harganya naik</h2>
+            <select id="tingkat" class="control" aria-label="Tingkat wilayah">
+                <option value="provinsi">Antarprovinsi</option>
+                <option value="kabupaten_kota">Antarkabupaten/kota</option>
+            </select>
+        </div>
+        <ul class="rank" id="wilayah-daftar"></ul>
+        <div class="tengah"><button type="button" class="btn" id="lonjak-semua" hidden>Tampilkan lebih banyak</button></div>
+    </section>
+
+    <footer class="t-muted kecil" id="status"></footer>
 </main>
 
-<script src="{% static 'js/dashboard.js' %}" data-api="{% url 'dashboard:api_ringkasan' %}" data-compare="{% url 'regional_comparison:index' %}" data-peringatan="{% url 'cek_harga:api_peringatan' %}" data-daerah="{% url 'dashboard:api_ringkasan_daerah' %}"></script>
+<script src="{% static 'js/plotly-2.35.2.min.js' %}"></script>
+<script src="{% static 'js/daerahku.js' %}"></script>
+<script src="{% static 'js/dashboard.js' %}"
+        data-api="{% url 'dashboard:api_ringkasan' %}"
+        data-wilayah="{% url 'dashboard:api_ringkasan_wilayah' %}"
+        data-compare="{% url 'regional_comparison:index' %}"
+        data-tren="{% url 'price_analysis:index' %}"
+        data-peta="{% url 'regional_clustering:index' %}"></script>
 {% endblock %}
