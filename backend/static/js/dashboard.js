@@ -12,7 +12,7 @@
         ambang: ["0", "5", "10", "15", "20"].indexOf(q.get("ambang")) !== -1 ? +q.get("ambang") : 10,
         tandai: ["naik", "turun", "semua"].indexOf(q.get("tandai")) !== -1 ? q.get("tandai") : "naik",
         urut: "ubah", arahUrut: -1, fokus: q.get("komoditas") || "",
-        semuaLonjak: false, data: null, minta: 0, mintaLonjak: 0
+        batasLonjak: 8, data: null, minta: 0, mintaLonjak: 0
     };
 
     function $(id) { return document.getElementById(id); }
@@ -25,9 +25,10 @@
     function rp(n) { return n === null || n === undefined ? "–" : "Rp " + Math.round(n).toLocaleString("id-ID"); }
     function pct(n) {
         if (n === null || n === undefined) return "–";
-        return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(1).replace(".", ",") + "%";
+        var v = Math.round(n * 10) / 10;
+        return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1).replace(".", ",") + "%";
     }
-    function kelasArah(n) { return n > 0 ? "up" : n < 0 ? "down" : ""; }
+    function kelasArah(n) { var v = Math.round((n || 0) * 10) / 10; return v > 0 ? "up" : v < 0 ? "down" : ""; }
     function bln(p) { return p ? BULAN[+p.slice(5) - 1] + " " + p.slice(0, 4) : "–"; }
     function nama(n) { return window.namaKomoditas(n); }
     function warna(v) { return getComputedStyle(document.querySelector(".dash")).getPropertyValue(v).trim(); }
@@ -58,7 +59,7 @@
                 if (id !== state.minta) return;
                 state.data = d;
                 state.periode = d.periode;
-                state.semuaLonjak = false;
+                state.batasLonjak = 8;
                 $("pesan").hidden = !d.catatan.length;
                 $("pesan").textContent = d.catatan.join(" ");
                 isiFilter(d);
@@ -170,7 +171,7 @@
 
     function pilihFokus(n) {
         state.fokus = n;
-        state.semuaLonjak = false;
+        state.batasLonjak = 8;
         gambar();
     }
 
@@ -362,7 +363,8 @@
         layout.yaxis.range = [0, Math.max(6, tinggi + 1.5)];
         if (state.fokus) layout.xaxis.tickformat = ",.0f";
         layout.shapes = [{ type: "line", x0: acuan, x1: acuan, y0: 0, y1: 1, yref: "paper", line: { color: warna("--ink2"), width: 1, dash: "dot" } }];
-        layout.annotations = [{ x: acuan, y: 1, yref: "paper", yanchor: "top", xanchor: "left", showarrow: false, text: " nasional" }];
+        layout.annotations = [{ x: acuan, y: 1, yref: "paper", yanchor: "top", xanchor: "left", showarrow: false,
+            text: " " + (state.fokus ? namaWilayah(d).replace("Seluruh Indonesia", "nasional") : "rata-rata") }];
         var akhir = titik.length - 1;
         Plotly.react("grafik-mana", [{
             type: "scatter", mode: "markers", x: titik.map(function (t) { return t.x; }), y: titik.map(function (t) { return t.y; }),
@@ -389,34 +391,35 @@
         $("ke-peta").hidden = !!n && d.peta.indexOf(n) === -1;
     }
 
+    // Mengikuti Periode, Banding, Komoditas, Tandai, dan (untuk kab/kota) provinsi pilihan.
     function lonjakan() {
         var d = state.data, id = ++state.mintaLonjak, level = $("tingkat").value;
-        var ambang = state.tandai === "turun" ? 10 : state.ambang || 10;   // daftar ini hanya berisi kenaikan; ETL tidak menyimpan penurunan
-        var i = d.periode_tersedia.indexOf(d.periode), sebelumnya = i > 0 ? d.periode_tersedia[i - 1] : null;
-        $("judul-lonjak").textContent = "Wilayah yang harganya naik " + ambang + "% atau lebih" +
-            (sebelumnya && d.pembanding !== sebelumnya ? " (dibanding " + bln(sebelumnya) + ", bukan " + bln(d.pembanding) + ")" : "");
-        var p = new URLSearchParams({ level: level, periode: d.periode, ambang: ambang });
+        var arah = state.ambang ? state.tandai : "naik", ambang = state.ambang || 10;
+        var kata = arah === "naik" ? "naik" : arah === "turun" ? "turun" : "berubah";
+        var judul = "Wilayah yang harganya " + kata + " " + ambang + "% atau lebih";
+        var p = new URLSearchParams({ level: level, periode: d.periode, ambang: ambang, arah: arah, batas: state.batasLonjak });
+        if (d.pembanding) p.set("pembanding", d.pembanding);
+        if (state.fokus) p.set("komoditas", state.fokus);
         if (d.provinsi && level === "kabupaten_kota") p.set("provinsi", d.provinsi);
         var ul = $("wilayah-daftar");
-        fetch(cfg.peringatan + "?" + p.toString())
+        fetch(cfg.wilayah + "?" + p.toString())
             .then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || "Gagal memuat."); return b; }); })
             .then(function (b) {
                 if (id !== state.mintaLonjak) return;
-                var items = b.items.filter(function (x) { return !state.fokus || x.komoditas_tautan === state.fokus; });
-                $("judul-lonjak").textContent += " (" + items.length + ")";
+                $("judul-lonjak").textContent = judul + " (" + b.jumlah.toLocaleString("id-ID") + ")";
                 ul.replaceChildren();
-                if (!items.length) ul.append(el("li", "Tidak ada."));
-                $("lonjak-semua").hidden = state.semuaLonjak || items.length <= 8;
-                items.slice(0, state.semuaLonjak ? items.length : 8).forEach(function (x) {
-                    var li = el("li"), a = el("a", nama(x.komoditas_tautan) + " · " + x.nama_wilayah);
-                    a.href = cfg.compare + "?" + new URLSearchParams({ komoditas: x.komoditas_tautan, periode: b.periode, level: level }).toString();
-                    var kanan = el("span", rp(x.harga) + " ", "num");
+                if (!b.items.length) ul.append(el("li", b.pembanding ? "Tidak ada." : "Belum ada bulan pembanding."));
+                $("lonjak-semua").hidden = b.items.length >= b.jumlah;
+                b.items.forEach(function (x) {
+                    var li = el("li"), a = el("a", nama(x.komoditas) + " · " + x.wilayah.replace("Kota. ", "Kota "));
+                    a.href = cfg.compare + "?" + new URLSearchParams({ komoditas: x.komoditas, periode: b.periode, level: level }).toString();
+                    var kanan = el("span", rp(x.harga_pembanding) + " → " + rp(x.harga) + " ", "num");
                     kanan.append(el("span", "(" + pct(x.perubahan_pct) + ")", kelasArah(x.perubahan_pct)));
                     li.append(a, kanan);
                     ul.append(li);
                 });
             })
-            .catch(function (e) { if (id === state.mintaLonjak) ul.replaceChildren(el("li", e.message)); });
+            .catch(function (e) { if (id === state.mintaLonjak) { $("judul-lonjak").textContent = judul; ul.replaceChildren(el("li", e.message)); } });
     }
 
     function simpanUrl() {
@@ -434,11 +437,11 @@
         var bagian = e.target.value.split(":");
         state.ambang = +(bagian[1] || 0);
         if (bagian[1]) state.tandai = bagian[0];
-        state.semuaLonjak = false;
+        state.batasLonjak = 8;
         gambar();
     });
-    $("tingkat").addEventListener("change", function () { state.semuaLonjak = false; if (state.data) lonjakan(); });
-    $("lonjak-semua").addEventListener("click", function () { state.semuaLonjak = true; lonjakan(); });
+    $("tingkat").addEventListener("change", function () { state.batasLonjak = 8; if (state.data) lonjakan(); });
+    $("lonjak-semua").addEventListener("click", function () { state.batasLonjak += 50; lonjakan(); });
     [].forEach.call(document.querySelectorAll("[data-ukuran]"), function (b) {
         b.addEventListener("click", function () { state.ukuran = b.dataset.ukuran; muat(); });
     });

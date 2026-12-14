@@ -127,3 +127,65 @@ def bangun(db, periode=None, pembanding=None, ukuran="median", ambang=None, prov
         "status": services.ambil_status(db),
         "catatan": catatan,
     }
+
+
+ARAH_VALID = ("naik", "turun", "semua")
+BATAS_MAKS = 1000
+
+
+def wilayah_berubah(db, level="provinsi", periode=None, pembanding=None, ambang=None, arah="naik",
+                    komoditas="", provinsi="", batas=8):
+    """Wilayah yang harganya berubah >= ambang antara `periode` dan `pembanding` (rata-rata bulanan).
+
+    Dihitung langsung dari harga per wilayah, jadi mengikuti pembanding apa pun dan juga bisa penurunan.
+    `jumlah` adalah seluruh yang lolos, walau `items` dibatasi `batas`.
+    """
+    if level not in ("provinsi", "kabupaten_kota"):
+        raise services.ParameterTidakValid("tingkat wilayah tidak tersedia")
+    if arah not in ARAH_VALID:
+        raise services.ParameterTidakValid("arah tidak tersedia")
+    daftar = list(db.periode.find({}, {"_id": 0}).sort("periode", 1))
+    if not daftar:
+        raise services.DataBelumSiap("Ringkasan belum dibuat. Jalankan etl/mongo/build_ringkasan.py")
+    tersedia = [p["periode"] for p in daftar]
+    periode = periode or services.pilih_periode_awal(daftar)
+    if periode not in tersedia:
+        raise services.ParameterTidakValid("periode tidak tersedia")
+    if not pembanding or pembanding == periode:
+        pembanding = services.periode_sebelumnya(daftar, periode)
+    elif pembanding not in tersedia:
+        raise services.ParameterTidakValid("pembanding tidak tersedia")
+    ambang = services.baca_ambang(ambang)
+    try:
+        batas = min(max(int(batas), 1), BATAS_MAKS)
+    except (TypeError, ValueError):
+        raise services.ParameterTidakValid("batas harus berupa angka")
+    hasil = {"periode": periode, "pembanding": pembanding, "ambang": ambang, "arah": arah, "jumlah": 0, "items": []}
+    if not pembanding:
+        return hasil
+
+    saring = {"level": level, "periode": {"$in": [periode, pembanding]}}
+    if komoditas:
+        saring["komoditas"] = str(komoditas)
+    if provinsi and level == "kabupaten_kota":
+        saring["provinsi"] = str(provinsi)
+    harga = {}
+    kursor = db[KOLEKSI].find(saring, {"_id": 0, "komoditas": 1, "provinsi": 1, "nama_wilayah": 1,
+                                       "periode": 1, "harga_rata2": 1})
+    for d in kursor:
+        harga.setdefault((d["komoditas"], d["provinsi"], d["nama_wilayah"]), {})[d["periode"]] = d["harga_rata2"]
+
+    items = []
+    for (nama, prov, wilayah), per in harga.items():
+        sekarang, lalu = per.get(periode), per.get(pembanding)
+        if not sekarang or not lalu:
+            continue
+        pct = round((sekarang / lalu - 1) * 100, 2)
+        lolos = pct >= ambang if arah == "naik" else pct <= -ambang if arah == "turun" else abs(pct) >= ambang
+        if lolos:
+            items.append({"komoditas": nama, "provinsi": prov, "wilayah": wilayah, "harga": round(sekarang),
+                          "harga_pembanding": round(lalu), "perubahan_pct": pct})
+    items.sort(key=lambda i: (-abs(i["perubahan_pct"]), i["komoditas"], i["wilayah"]))
+    hasil["jumlah"] = len(items)
+    hasil["items"] = items[:batas]
+    return hasil
