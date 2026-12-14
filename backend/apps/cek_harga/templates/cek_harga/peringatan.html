@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load regional_filters cek_filters %}
+
+{% block title %}PanganPulse · Peringatan Lonjakan{% endblock %}
+
+{% block content %}
+<main class="mx-auto max-w-4xl px-4 py-8 flex flex-col gap-5 min-w-0">
+    <header>
+        <p class="label">PanganPulse</p>
+        <h1 class="t-h1">Peringatan lonjakan harga</h1>
+        <p class="text-sm t-ink2">Bahan pangan yang harganya melonjak dibanding bulan sebelumnya.</p>
+    </header>
+
+    {% if error %}<div class="note" role="alert">{{ error }}</div>{% endif %}
+
+    {% if wilayah_opsi %}
+    <section class="card" aria-label="Filter">
+        <form method="get" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="field"><label for="level">Tingkat</label>
+                <select id="level" name="level" class="control">
+                    <option value="provinsi" {% if pilih_level == "provinsi" %}selected{% endif %}>Provinsi</option>
+                    <option value="kabupaten_kota" {% if pilih_level == "kabupaten_kota" %}selected{% endif %}>Kabupaten/Kota</option>
+                </select></div>
+            <div class="field"><label for="provinsi">Provinsi</label>
+                <select id="provinsi" name="provinsi" class="control">
+                    <option value="">Semua</option>
+                    {% for w in wilayah_opsi %}<option value="{{ w.provinsi }}" {% if w.provinsi == pilih_provinsi %}selected{% endif %}>{{ w.provinsi }}</option>{% endfor %}
+                </select></div>
+            <div class="field"><label for="periode">Bulan</label>
+                <select id="periode" name="periode" class="control">
+                    {% for p in periode_opsi %}<option value="{{ p.nilai }}" {% if p.nilai == pilih_periode %}selected{% endif %}>{{ p.label }}</option>{% endfor %}
+                </select></div>
+            <div class="field"><label for="ambang">Naik minimal</label>
+                <select id="ambang" name="ambang" class="control">
+                    {% for a in ambang_opsi %}<option value="{{ a }}" {% if a == pilih_ambang %}selected{% endif %}>{{ a }}%</option>{% endfor %}
+                </select></div>
+            <button type="submit" class="btn btn-primary col-span-2 lg:col-span-4">Tampilkan</button>
+        </form>
+    </section>
+    {% endif %}
+
+    {% if hasil %}
+    <section class="card" aria-labelledby="h-daftar">
+        <h2 id="h-daftar" class="t-card-title">{{ jumlah }} lonjakan pada {{ nama_periode }}</h2>
+        {% if jumlah > batas %}<p class="text-xs t-muted">Menampilkan {{ batas }} kenaikan terbesar. Pilih provinsi untuk mempersempit.</p>{% endif %}
+        {% if not hasil.lengkap %}<p class="note mt-2">Data {{ nama_periode }} belum lengkap sebulan penuh.</p>{% endif %}
+        {% if baris %}
+        <div class="overflow-x-auto mt-3"><table class="lengkap num dua-kiri">
+            <thead><tr><th>Bahan</th><th>Wilayah</th><th>Harga</th><th>Kenaikan</th><th>Bulan beruntun</th></tr></thead>
+            <tbody>{% for i in baris %}
+                <tr>
+                    <td><a href="{% url 'cek_harga:index' %}?komoditas={{ i.komoditas|urlencode }}&amp;wilayah={{ i.provinsi|urlencode }}{% if pilih_level == 'kabupaten_kota' %}%7C{{ i.wilayah|urlencode }}{% endif %}&amp;periode={{ hasil.periode }}">{{ i.komoditas|nama_komoditas }}</a></td>
+                    <td>{{ i.wilayah|daerah }}{% if pilih_level == 'kabupaten_kota' %}<br><span class="text-xs t-muted">{{ i.provinsi }}</span>{% endif %}</td>
+                    <td>{{ i.harga|rp }}</td><td class="up">{{ i.perubahan_pct|persen_tanda }}</td><td>{{ i.bulan_naik }}</td>
+                </tr>{% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}<p class="mt-2">Tidak ada kenaikan sebesar itu pada bulan ini.</p>{% endif %}
+    </section>
+    {% endif %}
+</main>
+{% endblock %}

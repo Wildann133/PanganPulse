@@ -25,6 +25,7 @@
 
     window.Daerahku = {
         ambil: function () { return pilihan; },
+        simpan: simpan,
         pantau: function (f) { pendengar.push(f); f(pilihan); }
     };
 
