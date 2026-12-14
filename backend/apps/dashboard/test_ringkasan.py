@@ -1,5 +1,8 @@
+from unittest.mock import patch
+
 import mongomock
 from django.test import SimpleTestCase
+from django.urls import reverse
 
 from . import ringkasan, services
 
@@ -41,3 +44,11 @@ class RingkasanTests(SimpleTestCase):
         for kw in ({"periode": "1999-01"}, {"provinsi": "Narnia"}, {"ukuran": "modus"}, {"pembanding": "1999-01"}):
             with self.assertRaises(services.ParameterTidakValid):
                 ringkasan.bangun(db_ringkasan(), **kw)
+
+    def test_api(self):
+        url = reverse("dashboard:api_ringkasan")
+        with patch("apps.dashboard.views.get_db", return_value=db_ringkasan()):
+            ok = self.client.get(url)
+            salah = self.client.get(url, {"provinsi": "Narnia"})
+        self.assertEqual((ok.status_code, salah.status_code), (200, 400))
+        self.assertEqual(ok.json()["ukuran"], "rata_rata")

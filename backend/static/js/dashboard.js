@@ -1,559 +1,462 @@
-/* Dashboard Overview: mengambil /api/ringkasan lalu menggambar kartu, grafik Plotly, dan tabel.
-   Filter periode/pembanding/ukuran/ambang dikirim ke server (divalidasi daftar putih di Django);
-   filter arah/cari/urutan dikerjakan di browser pada data yang sudah diterima.
-   Nama komoditas berasal dari data, jadi selalu dimasukkan lewat textContent (bukan innerHTML). */
+/* Dashboard: satu permintaan data, lalu filter komoditas, tanda, urutan, dan fokus grafik diolah di browser. */
 (function () {
     "use strict";
 
-    var API = document.currentScript.dataset.api;
-    var COMPARE = document.currentScript.dataset.compare || ""; // halaman Perbandingan Wilayah (opsional)
-    var API_DAERAH = document.currentScript.dataset.daerah;
-    var API_PERINGATAN = document.currentScript.dataset.peringatan;
+    var cfg = document.currentScript.dataset;
     var BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-    var FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
-    var ARAH = ["semua", "naik", "turun", "tetap"];
-    var URUT = ["perubahan_desc", "perubahan_asc", "harga_desc", "nama"];
-    var BAWAAN = { arah: "semua", urut: "perubahan_desc", cari: "", ukuran: "median" };
-
+    var DASAR = "2026-01";   // bulan patokan indeks: semua komoditas 2026 sudah ada di bulan ini
+    var q = new URLSearchParams(location.search);
     var state = {
-        ukuran: BAWAAN.ukuran, periode: null, pembandingPilihan: "", ambang: null,
-        arah: BAWAAN.arah, urut: BAWAAN.urut, cari: BAWAAN.cari,
-        komoditasTren: null, data: null, req: 0, reqDaerah: 0
+        periode: q.get("periode") || "", pembanding: q.get("pembanding") || "",
+        ukuran: q.get("ukuran") === "median" ? "median" : "rata_rata",
+        ambang: ["0", "5", "10", "15", "20"].indexOf(q.get("ambang")) !== -1 ? +q.get("ambang") : 10,
+        tandai: ["naik", "turun", "semua"].indexOf(q.get("tandai")) !== -1 ? q.get("tandai") : "naik",
+        urut: "ubah", arahUrut: -1, fokus: q.get("komoditas") || "",
+        semuaLonjak: false, data: null, minta: 0, mintaLonjak: 0
     };
 
     function $(id) { return document.getElementById(id); }
-
-    // ---------- format ----------
-    function rupiah(n) { return "Rp " + Math.round(n).toLocaleString("id-ID"); }
-    function persen(n) {
-        var s = n > 0 ? "+" : n < 0 ? "−" : "";
-        return s + Math.abs(n).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+    function el(tag, teks, kelas) {
+        var e = document.createElement(tag);
+        if (teks !== undefined && teks !== null) e.textContent = teks;
+        if (kelas) e.className = kelas;
+        return e;
     }
-    function labelPeriode(p) { return BULAN[parseInt(p.slice(5), 10) - 1] + " " + p.slice(0, 4); }
-    function judul(s) { return window.namaKomoditas(s); }
-    function pendek(s, maks) { maks = maks || 24; return s.length > maks ? s.slice(0, maks - 1) + "…" : s; }
-    function tanggalId(iso) {
-        var d = new Date(iso + "T00:00:00");
-        return d.getDate() + " " + BULAN[d.getMonth()] + " " + d.getFullYear();
+    function rp(n) { return n === null || n === undefined ? "–" : "Rp " + Math.round(n).toLocaleString("id-ID"); }
+    function pct(n) {
+        if (n === null || n === undefined) return "–";
+        return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(1).replace(".", ",") + "%";
+    }
+    function kelasArah(n) { return n > 0 ? "up" : n < 0 ? "down" : ""; }
+    function bln(p) { return p ? BULAN[+p.slice(5) - 1] + " " + p.slice(0, 4) : "–"; }
+    function nama(n) { return window.namaKomoditas(n); }
+    function warna(v) { return getComputedStyle(document.querySelector(".dash")).getPropertyValue(v).trim(); }
+    function namaWilayah(d) { return (d.kabupaten_kota || d.provinsi || "Seluruh Indonesia").replace("Kota. ", "Kota "); }
+    function rerata(v) { return v.reduce(function (a, b) { return a + b; }, 0) / v.length; }
+    function tengah(v) {
+        var s = v.slice().sort(function (a, b) { return a - b; }), m = Math.floor(s.length / 2);
+        return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    }
+    function gabung(v) { return state.data.ukuran === "median" ? tengah(v) : rerata(v); }
+    function ditandai(p) {
+        if (!state.ambang || p === null) return false;
+        if (state.tandai === "naik") return p >= state.ambang;
+        if (state.tandai === "turun") return p <= -state.ambang;
+        return Math.abs(p) >= state.ambang;
     }
 
-    function warna() {
-        var css = getComputedStyle(document.documentElement);
-        function v(n) { return css.getPropertyValue(n).trim(); }
+    // ---------- ambil data ----------
+    function muat() {
+        var dk = window.Daerahku.ambil(), id = ++state.minta;
+        var p = new URLSearchParams({ ukuran: state.ukuran });
+        if (state.periode) p.set("periode", state.periode);
+        if (state.pembanding) p.set("pembanding", state.pembanding);
+        if (dk) { p.set("provinsi", dk.provinsi); p.set("kabupaten_kota", dk.kabupaten_kota); }
+        fetch(cfg.api + "?" + p.toString())
+            .then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || "Gagal memuat data."); return b; }); })
+            .then(function (d) {
+                if (id !== state.minta) return;
+                state.data = d;
+                state.periode = d.periode;
+                state.semuaLonjak = false;
+                $("pesan").hidden = !d.catatan.length;
+                $("pesan").textContent = d.catatan.join(" ");
+                isiFilter(d);
+                gambar();
+            })
+            .catch(function (e) { if (id === state.minta) { $("pesan").hidden = false; $("pesan").textContent = e.message; } });
+    }
+
+    function isiFilter(d) {
+        [["periode", d.periode], ["pembanding", d.pembanding]].forEach(function (x) {
+            var s = $(x[0]);
+            s.replaceChildren();
+            d.periode_tersedia.slice().reverse().forEach(function (p) {
+                if (x[0] === "pembanding" && p === d.periode) return;
+                s.add(new Option(bln(p), p));
+            });
+            s.value = x[1] || "";
+        });
+        [].forEach.call(document.querySelectorAll("[data-ukuran]"), function (b) {
+            b.setAttribute("aria-pressed", String(b.dataset.ukuran === d.ukuran));
+            b.disabled = !!d.provinsi && b.dataset.ukuran === "median";
+            b.title = b.disabled ? "Data daerah hanya punya rata-rata" : "";
+        });
+    }
+
+    function juara(rows) {
+        var berubah = rows.filter(function (k) { return k.perubahan_pct !== null; })
+            .sort(function (a, b) { return b.perubahan_pct - a.perubahan_pct; });
+        var harga = rows.slice().sort(function (a, b) { return b.nilai - a.nilai; });
+        var naik = berubah[0], turun = berubah[berubah.length - 1];
         return {
-            naik: v("--naik"), turun: v("--turun"), seri: v("--seri"), ink: v("--ink"), ink2: v("--ink2"),
-            muted: v("--muted"), grid: v("--grid"), axis: v("--axis"), surface: v("--surface")
+            tertinggi: harga[0], terendah: harga[harga.length - 1],
+            naik: naik && naik.perubahan_pct > 0 ? naik : null,
+            turun: turun && turun.perubahan_pct < 0 ? turun : null,
+            berubah: berubah
         };
     }
 
-    function el(tag, text, cls) {
-        var e = document.createElement(tag);
-        if (text !== undefined && text !== null) e.textContent = text;
-        if (cls) e.className = cls;
-        return e;
-    }
-
-    // ---------- URL (bisa dibagikan) ----------
-    function bacaUrl() {
-        var q = new URLSearchParams(location.search);
-        var per = /^\d{4}-\d{2}$/;
-        if (per.test(q.get("periode") || "")) state.periode = q.get("periode");
-        if (per.test(q.get("pembanding") || "")) state.pembandingPilihan = q.get("pembanding");
-        if (q.get("ukuran") === "rata_rata") state.ukuran = "rata_rata";
-        if (/^\d{1,2}$/.test(q.get("ambang") || "")) state.ambang = q.get("ambang");
-        if (ARAH.indexOf(q.get("arah")) !== -1) state.arah = q.get("arah");
-        if (URUT.indexOf(q.get("urut")) !== -1) state.urut = q.get("urut");
-        if (q.get("cari")) state.cari = q.get("cari").slice(0, 40);
-    }
-
-    function tulisUrl() {
-        var q = new URLSearchParams();
-        if (state.periode) q.set("periode", state.periode);
-        if (state.pembandingPilihan) q.set("pembanding", state.pembandingPilihan);
-        if (state.ukuran !== BAWAAN.ukuran) q.set("ukuran", state.ukuran);
-        if (state.ambang) q.set("ambang", state.ambang);
-        if (state.arah !== BAWAAN.arah) q.set("arah", state.arah);
-        if (state.urut !== BAWAAN.urut) q.set("urut", state.urut);
-        if (state.cari) q.set("cari", state.cari);
-        var qs = q.toString();
-        try { history.replaceState(null, "", qs ? "?" + qs : location.pathname); } catch (e) { /* abaikan */ }
-    }
-
-    // ---------- pengambilan data ----------
-    function muat() {
-        var id = ++state.req;
-        var q = new URLSearchParams({ ukuran: state.ukuran });
-        if (state.periode) q.set("periode", state.periode);
-        if (state.pembandingPilihan) q.set("pembanding", state.pembandingPilihan);
-        if (state.ambang) q.set("ambang", state.ambang);
-        fetch(API + "?" + q.toString(), { headers: { Accept: "application/json" } })
-            .then(function (r) {
-                return r.json().then(function (body) {
-                    if (!r.ok) throw new Error(body.error || "Gagal memuat data (HTTP " + r.status + ")");
-                    return body;
-                });
-            })
-            .then(function (data) {
-                if (id !== state.req) return; // respons lama diabaikan
-                state.data = data;
-                state.periode = data.periode;
-                tampilkan(data);
-            })
-            .catch(function (err) {
-                if (id !== state.req) return;
-                pesan(err.message || "Tidak dapat memuat data. Pastikan Django dan MongoDB berjalan.");
-            });
-    }
-
-    function pesan(teks) {
-        var box = $("pesan");
-        box.replaceChildren();
-        var list = [].concat(teks || []);
-        list.forEach(function (t) { box.appendChild(el("p", "ⓘ " + t)); });
-        box.hidden = list.length === 0;
-    }
-
-    // ---------- filter di browser ----------
-    function daftarTampil(d) {
-        var q = state.cari.trim().toLowerCase();
-        var rows = d.komoditas.filter(function (k) {
-            if (q && k.nama.toLowerCase().indexOf(q) === -1) return false;
-            var p = k.perubahan_pct;
-            if (state.arah === "naik") return p !== null && p > 0;
-            if (state.arah === "turun") return p !== null && p < 0;
-            if (state.arah === "tetap") return p !== null && p === 0;
-            return true;
-        });
-        function p(k, kosong) { return k.perubahan_pct === null ? kosong : k.perubahan_pct; }
-        rows.sort(function (a, b) {
-            if (state.urut === "perubahan_asc") return p(a, Infinity) - p(b, Infinity);
-            if (state.urut === "harga_desc") return b.nilai - a.nilai;
-            if (state.urut === "nama") return a.nama.localeCompare(b.nama, "id");
-            return p(b, -Infinity) - p(a, -Infinity) || a.nama.localeCompare(b.nama, "id");
-        });
-        return rows;
-    }
-
-    // ---------- render ----------
-    function tampilkan(d) {
-        renderKabar(d);
-        muatDaerah();
-        muatWilayah();
-        isiPeriode(d);
-        isiPembanding(d);
-        isiAmbang(d);
-        $("u-median").setAttribute("aria-pressed", String(d.ukuran === "median"));
-        $("u-rata_rata").setAttribute("aria-pressed", String(d.ukuran === "rata_rata"));
-        $("subjudul").textContent = labelPeriode(d.periode) +
-            (d.pembanding ? " dibandingkan " + labelPeriode(d.pembanding) : " (tanpa periode pembanding)") +
-            " · harga " + (d.ukuran === "median" ? "median" : "rata-rata");
-        pesan(d.catatan);
-        renderKpi(d);
-        renderPeringkat(d);
-        isiPilihanKomoditas(d);
-        renderFilter();
-        renderGrafik();
-        tulisUrl();
-    }
-
-    // Bagian yang bergantung pada filter arah/cari/urutan.
-    function renderFilter() {
+    // ---------- gambar ----------
+    function gambar() {
         var d = state.data;
         if (!d) return;
-        var rows = daftarTampil(d);
-        $("hitung").textContent = "Menampilkan " + rows.length + " dari " + d.komoditas.length + " komoditas.";
-        [].forEach.call(document.querySelectorAll("[data-arah]"), function (b) {
-            b.setAttribute("aria-pressed", String(b.dataset.arah === state.arah));
-        });
-        $("urut").value = state.urut;
-        renderTabel(d, rows);
+        var rows = d.komoditas, j = juara(rows);
+        if (!rows.some(function (k) { return k.nama === state.fokus; })) state.fokus = "";
+        $("subjudul").textContent = namaWilayah(d) + " · " + bln(d.periode) + " dibandingkan " + bln(d.pembanding) +
+            " · harga " + (d.ukuran === "median" ? "median" : "rata-rata");
+        var pilihan = $("komoditas");
+        pilihan.replaceChildren(new Option("Semua komoditas", ""));
+        rows.map(function (k) { return k.nama; }).sort().forEach(function (n) { pilihan.add(new Option(nama(n), n)); });
+        pilihan.value = state.fokus;
+        $("ambang").value = state.ambang ? state.tandai + ":" + state.ambang : "0";
+        ringkasan(d, j);
+        kartu(d, j);
+        $("catatan-kartu").textContent = "Harga " + (d.ukuran === "median" ? "tengah" : "rata-rata") + " " +
+            (d.provinsi ? "di " + namaWilayah(d) : "seluruh daerah") + ", jadi harga di pasarmu bisa berbeda. " +
+            "Satuan komoditas tidak tercatat, jadi harga antarkomoditas tidak sepenuhnya sebanding.";
+        tabel(d, rows, j);
+        grafik(d);
+        lonjakan();
+        simpanUrl();
+        var s = d.status;
+        $("status").textContent = "Data sampai " + s.data_terakhir.slice(8) + " " + bln(s.data_terakhir.slice(0, 7)) + " · " +
+            s.total_dokumen.toLocaleString("id-ID") + " data harian · " + s.baris_ditolak.toLocaleString("id-ID") + " baris ditolak saat ETL · Sumber: data.go.id";
     }
 
-    function isiPeriode(d) {
-        var sel = $("periode");
-        sel.replaceChildren();
-        d.periode_tersedia.slice().reverse().forEach(function (p) {
-            var o = el("option", labelPeriode(p.periode) + (p.lengkap ? "" : " (belum lengkap)"));
-            o.value = p.periode;
-            sel.appendChild(o);
-        });
-        sel.value = d.periode;
-    }
-
-    function isiPembanding(d) {
-        var sel = $("pembanding");
-        sel.replaceChildren();
-        var auto = el("option", "Bulan sebelumnya");
-        auto.value = "";
-        sel.appendChild(auto);
-        d.periode_tersedia.slice().reverse().forEach(function (p) {
-            if (p.periode === d.periode) return;
-            var o = el("option", labelPeriode(p.periode) + (p.lengkap ? "" : " (belum lengkap)"));
-            o.value = p.periode;
-            sel.appendChild(o);
-        });
-        sel.value = state.pembandingPilihan;
-        if (sel.value !== state.pembandingPilihan) { state.pembandingPilihan = ""; sel.value = ""; }
-    }
-
-    function isiAmbang(d) {
-        var sel = $("ambang");
-        sel.replaceChildren();
-        d.ambang_pilihan.forEach(function (a) {
-            var o = el("option", a + "%");
-            o.value = String(a);
-            sel.appendChild(o);
-        });
-        sel.value = String(d.ambang_lonjakan);
-    }
-
-    function renderKpi(d) {
-        var k = d.kpi, s = d.status;
-        $("kpi-jumlah").textContent = k.jumlah_komoditas;
-        $("kpi-jumlah-sub").textContent = d.pembanding ? "vs " + labelPeriode(d.pembanding) : "";
-        if (k.naik_terbesar) {
-            $("kpi-naik-nilai").textContent = persen(k.naik_terbesar.perubahan_pct);
-            $("kpi-naik-nama").textContent = judul(k.naik_terbesar.nama);
-        } else {
-            $("kpi-naik-nilai").textContent = "–";
-            $("kpi-naik-nama").textContent = "Tidak ada kenaikan";
+    function ringkasan(d, j) {
+        var naik = j.berubah.filter(function (k) { return k.perubahan_pct > 0; }).length;
+        var turun = j.berubah.filter(function (k) { return k.perubahan_pct < 0; }).length;
+        var teks;
+        if (!j.berubah.length) teks = "Belum ada pembanding untuk pilihan ini.";
+        else if (!state.ambang) teks = "Dibanding " + bln(d.pembanding) + ": " + naik + " komoditas naik, " + turun + " turun.";
+        else {
+            var kena = j.berubah.filter(function (k) { return ditandai(k.perubahan_pct); });
+            var sisa = j.berubah.filter(function (k) { return !ditandai(k.perubahan_pct); });
+            var kata = state.tandai === "naik" ? "naik" : state.tandai === "turun" ? "turun" : "berubah";
+            if (state.tandai === "turun") kena.reverse();
+            teks = kena.length
+                ? kena.length + " komoditas " + kata + " " + state.ambang + "% atau lebih: " + kena.slice(0, 3).map(function (k) { return nama(k.nama); }).join(", ") + (kena.length > 3 ? ", dan lainnya" : "") + "."
+                : "Tidak ada komoditas yang " + kata + " " + state.ambang + "% atau lebih.";
+            if (kena.length && sisa.length) teks += " " + sisa.length + " lainnya berubah " + pct(sisa[sisa.length - 1].perubahan_pct) + " s.d. " + pct(sisa[0].perubahan_pct) + ".";
         }
-        if (k.turun_terbesar) {
-            $("kpi-turun-nilai").textContent = persen(k.turun_terbesar.perubahan_pct);
-            $("kpi-turun-nama").textContent = judul(k.turun_terbesar.nama);
-        } else {
-            $("kpi-turun-nilai").textContent = "–";
-            $("kpi-turun-nama").textContent = "Tidak ada penurunan";
-        }
-        $("kpi-data").textContent = s.data_terakhir ? tanggalId(s.data_terakhir) : "–";
-        $("kpi-data-sub").textContent = s.total_dokumen.toLocaleString("id-ID") + " data · " +
-            s.baris_ditolak.toLocaleString("id-ID") + " ditolak saat ETL";
-        $("lonjakan").textContent = k.lonjakan.length
-            ? "Lonjakan (naik ≥ " + d.ambang_lonjakan + "%): " + k.lonjakan.map(function (x) { return judul(x.nama) + " " + persen(x.perubahan_pct); }).join(", ")
-            : "Tidak ada komoditas yang naik ≥ " + d.ambang_lonjakan + "%.";
-    }
-
-    function isiRank(id, rows) {
-        var ol = $(id);
-        ol.replaceChildren();
-        rows.forEach(function (k, i) {
-            var li = document.createElement("li");
-            var kiri = el("span");
-            kiri.appendChild(el("span", i + 1, "n num"));
-            kiri.appendChild(document.createTextNode(judul(k.nama)));
-            li.appendChild(kiri);
-            li.appendChild(el("span", rupiah(k.nilai), "num"));
-            ol.appendChild(li);
+        $("kalimat").textContent = teks;
+        $("n-naik").textContent = "▲ " + naik + " naik";
+        $("n-turun").textContent = turun + " turun ▼";
+        var bar = $("batang-arah");
+        bar.replaceChildren();
+        [[naik, "--naik"], [j.berubah.length - naik - turun, "--axis"], [turun, "--turun"]].forEach(function (x) {
+            if (!x[0]) return;
+            var i = el("i");
+            i.style.flex = x[0];
+            i.style.background = "var(" + x[1] + ")";
+            bar.append(i);
         });
     }
 
-    function renderPeringkat(d) {
-        $("peringkat-sub").textContent = "Harga " + (d.ukuran === "median" ? "median" : "rata-rata") + " " + labelPeriode(d.periode);
-        isiRank("tertinggi", d.kpi.tertinggi);
-        isiRank("terendah", d.kpi.terendah);
+    function kartu(d, j) {
+        var wadah = $("kartu");
+        wadah.replaceChildren();
+        [["Harga tertinggi", j.tertinggi, "harga"], ["Harga terendah", j.terendah, "harga"],
+         ["Naik terbesar", j.naik, "ubah"], ["Turun terbesar", j.turun, "ubah"]].forEach(function (x) {
+            var k = x[1], c = el("div", null, "card kartu");
+            c.append(el("div", x[0], "label"));
+            if (!k) c.append(el("b", "–"), el("div", "Tidak ada", "t-muted"));
+            else if (x[2] === "harga") {
+                var ket = el("div", null, "t-muted kecil");
+                ket.append(el("span", pct(k.perubahan_pct), kelasArah(k.perubahan_pct)), " vs " + bln(d.pembanding));
+                c.append(el("b", rp(k.nilai)), el("div", nama(k.nama), "nama"), ket);
+            } else c.append(el("b", (k.perubahan_pct > 0 ? "▲ " : "▼ ") + pct(k.perubahan_pct), kelasArah(k.perubahan_pct)), el("div", nama(k.nama), "nama"), el("div", (k.perubahan_pct > 0 ? "naik " : "turun ") + rp(Math.abs(Math.round(k.nilai) - Math.round(k.nilai_pembanding))) + " · " + rp(k.nilai_pembanding) + " → " + rp(k.nilai), "t-muted kecil"));
+            wadah.append(c);
+        });
     }
 
-    function renderTabel(d, rows) {
-        $("th-sekarang").textContent = labelPeriode(d.periode);
-        $("th-pembanding").textContent = d.pembanding ? labelPeriode(d.pembanding) : "Pembanding";
-        var tbody = document.querySelector("#tabel tbody");
-        tbody.replaceChildren();
-        if (!rows.length) {
-            var tr0 = document.createElement("tr");
-            var td0 = el("td", "Tidak ada komoditas yang cocok dengan filter.");
-            td0.colSpan = 6;
-            tr0.appendChild(td0);
-            tbody.appendChild(tr0);
-            return;
-        }
+    function pilihFokus(n) {
+        state.fokus = n;
+        state.semuaLonjak = false;
+        gambar();
+    }
+
+    function tabel(d, rows, j) {
+        var daerah = !!d.provinsi;
+        var maksHarga = 1;
         rows.forEach(function (k) {
-            var tr = document.createElement("tr");
-            var tdNama = document.createElement("td");
-            if (COMPARE) {
-                var link = el("a", judul(k.nama));
-                link.href = COMPARE + "?" + new URLSearchParams({ komoditas: k.nama, periode: d.periode }).toString();
-                link.title = "Bandingkan harga antarwilayah";
-                tdNama.appendChild(link);
-            } else {
-                tdNama.textContent = judul(k.nama);
+            var s = d.sebaran[k.nama];
+            if (s) maksHarga = Math.max(maksHarga, s[s.length - 1][1]);
+        });
+        var kolom = [
+            ["nama", "Komoditas"], ["lalu", bln(d.pembanding)], ["harga", bln(d.periode)], ["ubah", "Perubahan"],
+            ["rentang", daerah ? "vs rata-rata wilayah lain" : "Rentang antarprovinsi"]
+        ];
+        var nilai = {
+            nama: function (k) { return nama(k.nama); },
+            lalu: function (k) { return k.nilai_pembanding; },
+            harga: function (k) { return k.nilai; },
+            ubah: function (k) { return k.perubahan_pct; },
+            rentang: function (k) {
+                if (daerah) return k.selisih_pct;
+                var s = d.sebaran[k.nama];
+                return s ? s[s.length - 1][1] / s[0][1] : null;
             }
-            tr.appendChild(tdNama);
-            tr.appendChild(el("td", rupiah(k.nilai)));
-            tr.appendChild(el("td", k.nilai_pembanding === null ? "–" : rupiah(k.nilai_pembanding)));
-            tr.appendChild(el("td", k.perubahan_pct === null ? "–" : persen(k.perubahan_pct)));
-            tr.appendChild(el("td", rupiah(k.minimum) + " – " + rupiah(k.maksimum)));
-            tr.appendChild(el("td", k.n_wilayah.toLocaleString("id-ID")));
-            tbody.appendChild(tr);
-        });
-    }
-
-    function isiPilihanKomoditas(d) {
-        var sel = $("pilih-komoditas");
-        var nama = Object.keys(d.tren).sort();
-        if (!state.komoditasTren || nama.indexOf(state.komoditasTren) === -1) {
-            state.komoditasTren = d.kpi.naik_terbesar ? d.kpi.naik_terbesar.nama : nama[0];
-        }
-        sel.replaceChildren();
-        nama.forEach(function (n) {
-            var o = el("option", judul(n));
-            o.value = n;
-            sel.appendChild(o);
-        });
-        sel.value = state.komoditasTren;
-    }
-
-    // ---------- kabar harga (bahasa sehari-hari, angka dalam rupiah) ----------
-    function daftarKabar(judulBagian, kelasPanah, panah, rows) {
-        var bagian = el("div");
-        var h = el("p", null, "label mb-1");
-        var ikon = el("span", panah + " ", kelasPanah);
-        ikon.setAttribute("aria-hidden", "true");
-        h.appendChild(ikon);
-        h.appendChild(document.createTextNode(judulBagian));
-        bagian.appendChild(h);
-        var ul = el("ul", null, "rank");
-        rows.forEach(function (k) {
-            var li = document.createElement("li");
-            var kiri = el("span");
-            kiri.appendChild(el("strong", judul(k.nama)));
-            kiri.appendChild(el("span", "dari " + rupiah(k.nilai_pembanding) + " jadi " + rupiah(k.nilai), "block text-sm t-ink2 num"));
-            var selisih = Math.round(k.nilai) - Math.round(k.nilai_pembanding);
-            li.appendChild(kiri);
-            li.appendChild(el("strong", (selisih > 0 ? "naik " : "turun ") + rupiah(Math.abs(selisih)), "num " + (selisih > 0 ? "up" : "down")));
-            ul.appendChild(li);
-        });
-        bagian.appendChild(ul);
-        return bagian;
-    }
-
-    function renderKabar(d) {
-        var box = $("kabar-isi");
-        $("h-kalimat").textContent = "Kabar harga " + labelPeriode(d.periode) + " · seluruh Indonesia";
-        $("kabar-judul").textContent = d.judul_kabar;
-        box.replaceChildren();
-        if (!d.pembanding) return;
-
-        var naik = d.kpi.lonjakan, turun = d.kpi.turun_terbesar;
-        var grid = el("div", null, "grid lg:grid-cols-2 gap-5 mt-3");
-        if (naik.length) grid.appendChild(daftarKabar("Harga naik", "arrow-up", "▲", naik.slice(0, 3)));
-        if (turun) grid.appendChild(daftarKabar("Turun paling banyak", "arrow-down", "▼", [turun]));
-        box.appendChild(grid);
-
-        var catatan = "Dibanding " + labelPeriode(d.pembanding) + ". Disebut naik bila harganya naik " + d.ambang_lonjakan + "% atau lebih" +
-            (naik.length > 3 ? " (" + (naik.length - 3) + " komoditas lain ada di grafik di bawah)" : "") +
-            ". Angka yang dipakai adalah harga " + (d.ukuran === "median" ? "tengah" : "rata-rata") + " dari seluruh daerah, jadi harga di pasarmu bisa berbeda.";
-        box.appendChild(el("p", catatan, "text-xs t-muted mt-3"));
-    }
-
-    // ---------- lonjakan per wilayah (mengikuti periode dan ambang di filter) ----------
-    var AWAL_BARIS = 8, reqWilayah = 0;
-    function muatWilayah(semua) {
-        var d = state.data, id = ++reqWilayah;
-        if (!d) return;
-        var level = $("tingkat-wilayah").value, dk = window.Daerahku.ambil();
-        var provinsi = level === "kabupaten_kota" && dk ? dk.provinsi : "";
-        var q = new URLSearchParams({ level: level, periode: d.periode, ambang: d.ambang_lonjakan, provinsi: provinsi });
-        var ket = $("wilayah-ket"), ul = $("wilayah-daftar"), tombol = $("wilayah-semua");
-        fetch(API_PERINGATAN + "?" + q.toString())
-            .then(function (r) {
-                return r.json().then(function (body) {
-                    if (!r.ok) throw new Error(body.error || "Gagal memuat.");
-                    return body;
-                });
-            })
-            .then(function (body) {
-                if (id !== reqWilayah) return;
-                ket.textContent = (provinsi ? "Di " + provinsi + ": " : "") + body.jumlah + " kenaikan " + body.ambang +
-                    "% atau lebih dari bulan sebelumnya, " + labelPeriode(body.periode) + (body.lengkap ? "." : " (belum lengkap).");
-                ul.replaceChildren();
-                body.items.slice(0, semua ? body.items.length : AWAL_BARIS).forEach(function (k) {
-                    var li = document.createElement("li");
-                    var a = el("a", k.nama + " · " + k.nama_wilayah, "kembali");
-                    a.href = COMPARE + "?" + new URLSearchParams({ komoditas: k.komoditas_tautan, periode: body.periode, level: level }).toString();
-                    li.appendChild(a);
-                    li.appendChild(el("span", rupiah(k.harga) + " (" + persen(k.perubahan_pct) + ")", "num"));
-                    ul.appendChild(li);
-                });
-                tombol.hidden = semua || body.items.length <= AWAL_BARIS;
-            })
-            .catch(function (err) {
-                if (id !== reqWilayah) return;
-                ket.textContent = err.message; ul.replaceChildren(); tombol.hidden = true;
+        };
+        var kepala = $("kepala-tabel");
+        kepala.replaceChildren();
+        kolom.forEach(function (x) {
+            var th = el("th"), b = el("button", x[1] + (state.urut === x[0] ? (state.arahUrut < 0 ? " ▼" : " ▲") : " ↕"));
+            b.type = "button";
+            b.addEventListener("click", function () {
+                state.arahUrut = state.urut === x[0] ? -state.arahUrut : (x[0] === "nama" ? 1 : -1);
+                state.urut = x[0];
+                gambar();
             });
-    }
+            th.append(b);
+            if (x[0] === "rentang" && !daerah) {
+                th.title = "Rata-rata provinsi termurah sampai termahal; titik = harga nasional";
+                var skala = el("div", null, "skala");
+                skala.append(el("span", "Rp 0"), el("span", Math.round(maksHarga / 2000) + " rb"), el("span", Math.round(maksHarga / 1000) + " rb"));
+                th.append(skala);
+            }
+            kepala.append(th);
+        });
 
-    // ---------- panel Daerahku ----------
-    function muatDaerah() {
-        var box = $("daerah-isi"), dk = window.Daerahku.ambil(), d = state.data;
-        var id = ++state.reqDaerah;
-        if (!box) return;
-        box.replaceChildren();
-        if (!d) return;
-        if (!dk) { box.appendChild(el("p", "Pilih daerahmu untuk melihat komoditas yang naik di sana.", "text-sm t-ink2")); return; }
-        var q = new URLSearchParams({ provinsi: dk.provinsi, kabupaten_kota: dk.kabupaten_kota, periode: d.periode, pembanding: d.pembanding || "", ambang: d.ambang_lonjakan });
-        fetch(API_DAERAH + "?" + q.toString(), { headers: { Accept: "application/json" } })
-            .then(function (r) {
-                return r.json().then(function (body) {
-                    if (!r.ok) throw new Error(body.error || "Gagal memuat data daerah.");
-                    return body;
-                });
-            })
-            .then(function (data) { if (id === state.reqDaerah) tampilDaerah(box, data); })
-            .catch(function (err) { if (id === state.reqDaerah) box.replaceChildren(el("p", err.message, "text-sm t-ink2")); });
-    }
+        var urut = rows.slice().sort(function (a, b) {
+            var x = nilai[state.urut](a), y = nilai[state.urut](b);
+            if (x === null || x === undefined) return 1;
+            if (y === null || y === undefined) return -1;
+            return state.arahUrut * (typeof x === "string" ? x.localeCompare(y, "id") : x - y);
+        });
+        var maksUbah = Math.max.apply(null, rows.map(function (k) { return Math.abs(k.perubahan_pct || 0); }).concat([1]));
 
-    function tampilDaerah(box, data) {
-        box.replaceChildren();
-        if (!data.komoditas.length) {
-            box.appendChild(el("p", "Belum ada data " + data.nama + " untuk " + labelPeriode(data.periode) + ".", "text-sm t-ink2"));
-            return;
-        }
-        var naik = data.lonjakan;
-        box.appendChild(el("p", !data.pembanding ? data.nama + ": belum ada bulan pembanding." :
-            naik.length ? data.nama + ": " + naik.length + " komoditas naik " + data.ambang_lonjakan + "% atau lebih."
-                : data.nama + ": tidak ada komoditas yang naik " + data.ambang_lonjakan + "% atau lebih.", "text-sm"));
-        if (naik.length) {
-            var ul = el("ul", null, "rank mt-1");
-            naik.forEach(function (k) {
-                var li = document.createElement("li");
-                var a = el("a", judul(k.nama));
-                a.href = COMPARE + "?" + new URLSearchParams({ komoditas: k.nama, periode: data.periode, level: data.level }).toString();
-                a.title = "Bandingkan dengan wilayah lain";
-                li.appendChild(a);
-                li.appendChild(el("span", rupiah(k.harga_pembanding) + " → " + rupiah(k.harga) + " (" + persen(k.perubahan_pct) + ")", "num"));
-                ul.appendChild(li);
+        var tbody = $("isi-tabel");
+        tbody.replaceChildren();
+        urut.forEach(function (k) {
+            var tr = el("tr");
+            tr.tabIndex = 0;
+            var tanda = ditandai(k.perubahan_pct);
+            tr.className = (tanda ? "ditandai " : "") + (k.nama === state.fokus ? "dipilih" : "");
+
+            var td = el("td", nama(k.nama));
+            [["tertinggi", "Tertinggi"], ["terendah", "Terendah"], ["naik", "▲ 1"], ["turun", "▼ 1"]].forEach(function (x) {
+                if (j[x[0]] && j[x[0]].nama === k.nama && rows.length > 1) td.append(el("span", x[1], "label-juara"));
             });
-            box.appendChild(ul);
-        }
-        box.appendChild(el("p", "Harga rata-rata bulanan di daerah ini, " + labelPeriode(data.periode) +
-            (data.pembanding ? " dibanding " + labelPeriode(data.pembanding) : "") + ".", "text-xs t-muted mt-2"));
+            tr.append(td, el("td", rp(k.nilai_pembanding)), el("td", rp(k.nilai)));
+
+            var ubah = el("td"), isi = el("div", null, "sel-ubah"), jalur = el("div", null, "jalur");
+            jalur.append(el("span", null, "nol"));
+            if (k.perubahan_pct) {
+                var bar = el("i"), lebar = Math.max(2, Math.abs(k.perubahan_pct) / maksUbah * 60);
+                bar.style.width = lebar + "px";
+                bar.style.left = k.perubahan_pct > 0 ? "50%" : "calc(50% - " + lebar + "px)";
+                bar.style.background = k.perubahan_pct > 0 ? "var(--naik)" : "var(--turun)";
+                jalur.append(bar);
+            }
+            isi.append(jalur, el("span", pct(k.perubahan_pct) + (tanda ? " ⚠" : ""), "angka-ubah " + kelasArah(k.perubahan_pct)));
+            ubah.append(isi);
+            tr.append(ubah);
+
+            var sel = el("td"), s = d.sebaran[k.nama];
+            if (daerah) sel.append(el("span", pct(k.selisih_pct), kelasArah(k.selisih_pct)));
+            else if (s) {
+                var r = el("div", null, "rentang"), garis = el("i"), titik = el("b");
+                var lo = s[0], hi = s[s.length - 1];
+                garis.style.left = lo[1] / maksHarga * 100 + "%";
+                garis.style.width = (hi[1] - lo[1]) / maksHarga * 100 + "%";
+                titik.style.left = Math.min(100, k.nilai / maksHarga * 100) + "%";
+                r.title = "Termurah " + lo[0] + " " + rp(lo[1]) + " · Termahal " + hi[0] + " " + rp(hi[1]) + " · " + k.n_wilayah + " wilayah melapor · harga mentah " + rp(k.minimum) + " – " + rp(k.maksimum);
+                r.append(garis, titik);
+                sel.append(r);
+            } else sel.textContent = "–";
+            tr.append(sel);
+
+            function pilih() {
+                pilihFokus(state.fokus === k.nama ? "" : k.nama);
+                $("blok-grafik").scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+            tr.addEventListener("click", pilih);
+            tr.addEventListener("keydown", function (e) { if (e.key === "Enter") pilih(); });
+            tbody.append(tr);
+        });
     }
 
     // ---------- grafik ----------
-    function dasarLayout(c) {
+    function dasarGrafik(judulX, judulY) {
+        var grid = warna("--grid");
         return {
-            paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-            font: { family: FONT, size: 12, color: c.ink2 },
-            separators: ",.", hovermode: "closest",
-            hoverlabel: { font: { family: FONT } }
+            paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: { color: warna("--ink2"), size: 11 },
+            showlegend: false, hovermode: "closest", separators: ",.", margin: { l: 66, r: 12, t: 12, b: 46 },
+            xaxis: { title: { text: judulX, standoff: 8 }, gridcolor: grid, fixedrange: true, zeroline: false },
+            yaxis: { title: { text: judulY, standoff: 6 }, gridcolor: grid, fixedrange: true, zeroline: false },
+            hoverlabel: { bgcolor: warna("--surface"), bordercolor: warna("--axis"), font: { color: warna("--ink") } }
         };
     }
-    var CONFIG = { displayModeBar: false, responsive: true };
+    var OPSI = { displayModeBar: false, responsive: true };
 
-    function renderGrafik() {
-        if (!state.data) return;
-        var c = warna();
-        renderPerubahan(state.data, c);
-        renderTren(state.data, c);
+    function grafik(d) {
+        tren(d);
+        sebaran(d);
+        tautan(d);
     }
 
-    function renderPerubahan(d, c) {
-        var box = $("grafik-perubahan");
-        var rows = daftarTampil(d).filter(function (k) { return k.perubahan_pct !== null; });
-        if (!rows.length) {
-            Plotly.purge(box);
-            box.textContent = d.pembanding
-                ? "Tidak ada komoditas yang cocok dengan filter."
-                : "Belum ada periode pembanding untuk bulan ini.";
-            return;
+    // Satu garis: harga rupiah satu komoditas, atau indeks gabungan semua komoditas.
+    function tren(d) {
+        var x = [], y = [], info = [], layout, teks, seri = warna("--seri");
+        var label = d.ukuran === "median" ? "median" : "rata-rata";
+        if (state.fokus) {
+            (d.tren[state.fokus] || []).forEach(function (p) { x.push(p[0]); y.push(p[1]); info.push(bln(p[0])); });
+            layout = dasarGrafik("Bulan", "Harga " + label + " (Rp)");
+            layout.yaxis.tickformat = ",.0f";
+            teks = "<b>" + nama(state.fokus) + "</b><br>%{customdata}: Rp %{y:,.0f}<extra></extra>";
+        } else {
+            var perBulan = {};
+            d.komoditas.forEach(function (k) {
+                var t = d.tren[k.nama] || [], dasar = t.filter(function (p) { return p[0] === DASAR; })[0];
+                if (dasar) t.forEach(function (p) { (perBulan[p[0]] = perBulan[p[0]] || []).push(p[1] / dasar[1] * 100); });
+            });
+            Object.keys(perBulan).sort().forEach(function (p) {
+                x.push(p); y.push(gabung(perBulan[p])); info.push(bln(p) + " · " + perBulan[p].length + " komoditas");
+            });
+            layout = dasarGrafik("Bulan", "Indeks harga (" + bln(DASAR) + " = 100)");
+            layout.shapes = [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 100, y1: 100, line: { color: warna("--axis"), width: 1, dash: "dot" } }];
+            teks = "<b>Semua komoditas (" + label + ")</b><br>%{customdata}<br>Indeks %{y:.0f}<extra></extra>";
         }
-        box.textContent = "";
-        var nama = rows.map(function (k) { return judul(k.nama); });
-        var x = rows.map(function (k) { return k.perubahan_pct; });
-        var sempit = box.clientWidth < 560;
-        // Ruang di kiri/kanan sumbu supaya angka di ujung batang (juga yang negatif) tidak menabrak nama komoditas.
-        var lo = Math.min(0, Math.min.apply(null, x)), hi = Math.max(0, Math.max.apply(null, x));
-        var pad = Math.max(3, (hi - lo) * (sempit ? 0.28 : 0.16));
-        var layout = Object.assign(dasarLayout(c), {
-            height: Math.max(150, rows.length * 30 + 60),
-            margin: { l: sempit ? 118 : 190, r: 16, t: 8, b: 36 },
-            bargap: 0.45,
-            xaxis: { range: [lo < 0 ? lo - pad : -hi * 0.03, hi + pad], ticksuffix: "%", gridcolor: c.grid, gridwidth: 1, zeroline: true, zerolinecolor: c.axis, zerolinewidth: 1, tickfont: { color: c.muted }, fixedrange: true },
-            yaxis: { type: "category", autorange: "reversed", tickvals: nama, ticktext: nama.map(function (s) { return pendek(s, sempit ? 16 : 24); }), tickfont: { color: c.ink2 }, ticklen: 0, showgrid: false, fixedrange: true },
-            hovermode: "closest"
-        });
-        Plotly.react(box, [{
-            type: "bar", orientation: "h", x: x, y: nama,
-            marker: { color: x.map(function (v) { return v >= 0 ? c.naik : c.turun; }) },
-            text: x.map(persen), textposition: "outside", cliponaxis: false, textfont: { color: c.ink2, size: 12 },
-            customdata: rows.map(function (k) {
-                return [rupiah(k.nilai_pembanding), rupiah(k.nilai), rupiah(k.minimum) + " – " + rupiah(k.maksimum)];
-            }),
-            hovertemplate: "<b>%{y}</b><br>%{customdata[0]} → %{customdata[1]}<br>Perubahan %{text}<br>Rentang antarwilayah %{customdata[2]}<extra></extra>"
-        }], layout, CONFIG);
+        layout.xaxis.type = "date";
+        Plotly.react("grafik-kapan", [{
+            type: "scatter", mode: "lines+markers", x: x.map(function (p) { return p + "-01"; }), y: y, customdata: info, hovertemplate: teks,
+            line: { color: seri, width: 2.5 },
+            marker: { color: seri, size: x.map(function (p) { return p === d.periode || p === d.pembanding ? 11 : 4; }) }
+        }], layout, OPSI);
     }
 
-    function renderTren(d, c) {
-        var box = $("grafik-tren");
-        var seri = d.tren[state.komoditasTren] || [];
-        if (!seri.length) { Plotly.purge(box); box.textContent = "Tidak ada data tren."; return; }
-        box.textContent = "";
-        var x = seri.map(function (s) { return s.periode; });
-        var y = seri.map(function (s) { return s.nilai; });
-        var n = x.length;
-        var tickIdx = x.map(function (_, i) { return i; }).filter(function (i) { return (n - 1 - i) % 3 === 0; });
-        var sorot = [d.periode, d.pembanding].filter(function (p) { return p && x.indexOf(p) !== -1; });
-        var layout = Object.assign(dasarLayout(c), {
-            height: 320, margin: { l: box.clientWidth < 560 ? 72 : 80, r: 16, t: 8, b: 40 },
-            xaxis: { type: "category", tickmode: "array", tickvals: tickIdx.map(function (i) { return x[i]; }), ticktext: tickIdx.map(function (i) { return labelPeriode(x[i]); }), tickfont: { color: c.muted }, showgrid: false, linecolor: c.axis, fixedrange: true },
-            yaxis: { tickprefix: "Rp ", tickformat: ",.0f", gridcolor: c.grid, gridwidth: 1, zeroline: false, tickfont: { color: c.muted }, fixedrange: true },
-            showlegend: false, hovermode: "x"
+    // Titik per provinsi, ditumpuk per rentang nilai: sumbu tegak = jumlah provinsi.
+    function sebaran(d) {
+        var titik = [], acuan, judulX, format;
+        if (state.fokus) {
+            var k = d.komoditas.filter(function (a) { return a.nama === state.fokus; })[0];
+            titik = (d.sebaran[state.fokus] || []).map(function (s) { return { provinsi: s[0], nilai: s[1], ket: rp(s[1]) }; });
+            acuan = k.nilai;
+            judulX = "Harga di provinsi, " + bln(d.periode) + " (Rp)";
+        } else {
+            var per = {};
+            d.komoditas.forEach(function (k) {
+                var s = d.sebaran[k.nama];
+                if (!s || s.length < 3) return;
+                var m = rerata(s.map(function (a) { return a[1]; }));
+                s.forEach(function (a) { (per[a[0]] = per[a[0]] || []).push(a[1] / m * 100); });
+            });
+            titik = Object.keys(per).map(function (p) {
+                var v = gabung(per[p]);
+                return { provinsi: p, nilai: v, ket: "indeks " + Math.round(v) + " · " + per[p].length + " komoditas" };
+            });
+            acuan = 100;
+            judulX = "Indeks harga provinsi, " + bln(d.periode) + " (100 = rata-rata)";
+        }
+        if (!titik.length) { Plotly.react("grafik-mana", [], dasarGrafik(judulX, "Jumlah provinsi"), OPSI); return; }
+
+        titik.sort(function (a, b) { return a.nilai - b.nilai; });
+        var lo = titik[0].nilai, hi = titik[titik.length - 1].nilai, w = (hi - lo) / 24 || 1, tumpuk = {};
+        titik.forEach(function (t) {
+            var i = Math.min(23, Math.floor((t.nilai - lo) / w));
+            tumpuk[i] = (tumpuk[i] || 0) + 1;
+            t.x = lo + (i + 0.5) * w;
+            t.y = tumpuk[i];
         });
-        Plotly.react(box, [
-            {
-                type: "scatter", mode: "lines", x: x, y: y, line: { color: c.seri, width: 2 },
-                customdata: x.map(labelPeriode),
-                hovertemplate: "<b>Rp %{y:,.0f}</b><br>%{customdata}<extra></extra>"
-            },
-            {
-                type: "scatter", mode: "markers", hoverinfo: "skip",
-                x: sorot, y: sorot.map(function (p) { return y[x.indexOf(p)]; }),
-                marker: { size: 9, color: c.seri, line: { color: c.surface, width: 2 } }
+        var tinggi = Math.max.apply(null, titik.map(function (t) { return t.y; }));
+        var layout = dasarGrafik(judulX, "Jumlah provinsi");
+        layout.yaxis.range = [0, Math.max(6, tinggi + 1.5)];
+        if (state.fokus) layout.xaxis.tickformat = ",.0f";
+        layout.shapes = [{ type: "line", x0: acuan, x1: acuan, y0: 0, y1: 1, yref: "paper", line: { color: warna("--ink2"), width: 1, dash: "dot" } }];
+        layout.annotations = [{ x: acuan, y: 1, yref: "paper", yanchor: "top", xanchor: "left", showarrow: false, text: " nasional" }];
+        var akhir = titik.length - 1;
+        Plotly.react("grafik-mana", [{
+            type: "scatter", mode: "markers", x: titik.map(function (t) { return t.x; }), y: titik.map(function (t) { return t.y; }),
+            customdata: titik.map(function (t) { return [t.provinsi, t.ket]; }),
+            hovertemplate: "<b>%{customdata[0]}</b><br>%{customdata[1]}<extra></extra>",
+            marker: {
+                size: titik.map(function (t, i) { return t.provinsi === d.provinsi ? 16 : i === 0 || i === akhir ? 14 : 11; }),
+                color: titik.map(function (t, i) { return t.provinsi === d.provinsi ? warna("--warning") : i === 0 ? warna("--turun") : i === akhir ? warna("--naik") : warna("--muted"); })
             }
-        ], layout, CONFIG);
+        }], layout, OPSI);
     }
 
-    // ---------- interaksi ----------
-    // Filter yang diproses server: ubah state lalu ambil ulang data.
-    $("periode").addEventListener("change", function (e) { state.periode = e.target.value; state.pembandingPilihan = ""; muat(); });
-    $("pembanding").addEventListener("change", function (e) { state.pembandingPilihan = e.target.value; muat(); });
-    $("ambang").addEventListener("change", function (e) { state.ambang = e.target.value; muat(); });
-    ["median", "rata_rata"].forEach(function (u) {
-        $("u-" + u).addEventListener("click", function () {
-            if (state.ukuran === u) return;
-            state.ukuran = u;
-            muat();
-        });
-    });
+    function tautan(d) {
+        var n = state.fokus;
+        var banding = new URLSearchParams({ periode: d.periode, level: d.kabupaten_kota ? "kabupaten_kota" : "provinsi" });
+        var tren = new URLSearchParams();
+        var peta = new URLSearchParams({ bulan: d.periode });
+        if (n) { banding.set("komoditas", n); tren.set("komoditas", n); peta.set("komoditas", n); }
+        if (d.provinsi) { tren.set("provinsi", d.provinsi); peta.set("provinsi", d.provinsi); }
+        if (d.kabupaten_kota) tren.set("kabupaten_kota", d.kabupaten_kota);
+        $("ke-banding").href = cfg.compare + "?" + banding.toString();
+        $("ke-tren").href = cfg.tren + "?" + tren.toString();
+        $("ke-peta").href = cfg.peta + "?" + peta.toString();
+        $("ke-peta").hidden = !!n && d.peta.indexOf(n) === -1;
+    }
 
-    // Filter yang diproses di browser: cukup gambar ulang bagian terkait.
-    function filterBerubah() { renderFilter(); renderGrafik(); tulisUrl(); }
-    $("cari").addEventListener("input", function (e) { state.cari = e.target.value.slice(0, 40); filterBerubah(); });
-    $("urut").addEventListener("change", function (e) { state.urut = e.target.value; filterBerubah(); });
-    [].forEach.call(document.querySelectorAll("[data-arah]"), function (b) {
-        b.addEventListener("click", function () { state.arah = b.dataset.arah; filterBerubah(); });
-    });
-    $("reset").addEventListener("click", function () {
-        var butuhMuat = state.pembandingPilihan !== "" || state.ambang !== null;
-        state.arah = BAWAAN.arah; state.urut = BAWAAN.urut; state.cari = BAWAAN.cari;
-        state.pembandingPilihan = ""; state.ambang = null;
-        $("cari").value = "";
-        if (butuhMuat) muat(); else filterBerubah();
-    });
+    function lonjakan() {
+        var d = state.data, id = ++state.mintaLonjak, level = $("tingkat").value;
+        var ambang = state.tandai === "turun" ? 10 : state.ambang || 10;   // daftar ini hanya berisi kenaikan; ETL tidak menyimpan penurunan
+        var i = d.periode_tersedia.indexOf(d.periode), sebelumnya = i > 0 ? d.periode_tersedia[i - 1] : null;
+        $("judul-lonjak").textContent = "Wilayah yang harganya naik " + ambang + "% atau lebih" +
+            (sebelumnya && d.pembanding !== sebelumnya ? " (dibanding " + bln(sebelumnya) + ", bukan " + bln(d.pembanding) + ")" : "");
+        var p = new URLSearchParams({ level: level, periode: d.periode, ambang: ambang });
+        if (d.provinsi && level === "kabupaten_kota") p.set("provinsi", d.provinsi);
+        var ul = $("wilayah-daftar");
+        fetch(cfg.peringatan + "?" + p.toString())
+            .then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || "Gagal memuat."); return b; }); })
+            .then(function (b) {
+                if (id !== state.mintaLonjak) return;
+                var items = b.items.filter(function (x) { return !state.fokus || x.komoditas_tautan === state.fokus; });
+                $("judul-lonjak").textContent += " (" + items.length + ")";
+                ul.replaceChildren();
+                if (!items.length) ul.append(el("li", "Tidak ada."));
+                $("lonjak-semua").hidden = state.semuaLonjak || items.length <= 8;
+                items.slice(0, state.semuaLonjak ? items.length : 8).forEach(function (x) {
+                    var li = el("li"), a = el("a", nama(x.komoditas_tautan) + " · " + x.nama_wilayah);
+                    a.href = cfg.compare + "?" + new URLSearchParams({ komoditas: x.komoditas_tautan, periode: b.periode, level: level }).toString();
+                    var kanan = el("span", rp(x.harga) + " ", "num");
+                    kanan.append(el("span", "(" + pct(x.perubahan_pct) + ")", kelasArah(x.perubahan_pct)));
+                    li.append(a, kanan);
+                    ul.append(li);
+                });
+            })
+            .catch(function (e) { if (id === state.mintaLonjak) ul.replaceChildren(el("li", e.message)); });
+    }
 
-    $("pilih-komoditas").addEventListener("change", function (e) {
-        state.komoditasTren = e.target.value;
-        renderGrafik();
-    });
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderGrafik);
+    function simpanUrl() {
+        var p = new URLSearchParams({ periode: state.data.periode, ukuran: state.ukuran, ambang: state.ambang, tandai: state.tandai });
+        if (state.pembanding) p.set("pembanding", state.pembanding);
+        if (state.fokus) p.set("komoditas", state.fokus);
+        history.replaceState(null, "", "?" + p.toString());
+    }
 
-    bacaUrl();
-    $("cari").value = state.cari;
-    // Buka "Opsi lanjutan" bila tautan yang dibagikan memakai salah satunya.
-    $("opsi-lanjutan").open = !!(state.pembandingPilihan || state.ambang || state.ukuran !== BAWAAN.ukuran || state.urut !== BAWAAN.urut);
-    window.Daerahku.pantau(muatDaerah);
-    window.Daerahku.pantau(function () { muatWilayah(); });
-    $("tingkat-wilayah").addEventListener("change", function () { muatWilayah(); });
-    $("wilayah-semua").addEventListener("click", function () { muatWilayah(true); });
-    muat();
+    // ---------- kontrol ----------
+    $("periode").addEventListener("change", function (e) { state.periode = e.target.value; state.pembanding = ""; muat(); });
+    $("pembanding").addEventListener("change", function (e) { state.pembanding = e.target.value; muat(); });
+    $("komoditas").addEventListener("change", function (e) { pilihFokus(e.target.value); });
+    $("ambang").addEventListener("change", function (e) {
+        var bagian = e.target.value.split(":");
+        state.ambang = +(bagian[1] || 0);
+        if (bagian[1]) state.tandai = bagian[0];
+        state.semuaLonjak = false;
+        gambar();
+    });
+    $("tingkat").addEventListener("change", function () { state.semuaLonjak = false; if (state.data) lonjakan(); });
+    $("lonjak-semua").addEventListener("click", function () { state.semuaLonjak = true; lonjakan(); });
+    [].forEach.call(document.querySelectorAll("[data-ukuran]"), function (b) {
+        b.addEventListener("click", function () { state.ukuran = b.dataset.ukuran; muat(); });
+    });
+    // Tombol Reset memakai id dk-hapus, jadi daerahku.js juga mengosongkan pilihan daerah.
+    $("dk-hapus").addEventListener("click", function () {
+        state.periode = ""; state.pembanding = ""; state.ukuran = "rata_rata"; state.ambang = 10; state.tandai = "naik";
+        state.urut = "ubah"; state.arahUrut = -1; state.fokus = "";
+        muat();
+    });
+    // Teks bawaan daerahku.js "Pilih provinsi" diganti: kosong di halaman ini berarti nasional.
+    new MutationObserver(function () {
+        var o = $("dk-provinsi").options[0];
+        if (o && o.value === "" && o.text !== "Seluruh Indonesia") o.text = "Seluruh Indonesia";
+    }).observe($("dk-provinsi"), { childList: true });
+
+    window.Daerahku.pantau(muat);
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { if (state.data) gambar(); });
 })();
