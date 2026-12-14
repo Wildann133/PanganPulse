@@ -28,8 +28,25 @@ PanganPulse merupakan dashboard pemantauan harga pangan di Indonesia yang menyaj
 | Ringkasan Harga (Dashboard) | `/` | Selesai | Menampilkan median atau rata-rata harga setiap komoditas per periode, termasuk perubahan harga serta filter berdasarkan ambang kenaikan dan penurunan. |
 | Perbandingan Wilayah | `/perbandingan-wilayah/` | Selesai | Membandingkan harga antarwilayah melalui selisih harga, peringkat wilayah, dan tingkat disparitas menggunakan Coefficient of Variation (CV). |
 | Analisis Tren Harga | `/price-analysis/` | Selesai | Menampilkan tren harga harian, ringkasan statistik, status tren, serta detail harga pada tanggal tertentu melalui interaksi dengan titik grafik. |
+| Cek Harga Wajar | `/cek-harga/` | Selesai | Menjawab apakah harga suatu bahan di provinsi atau kabupaten/kota tergolong murah, wajar, atau mahal, lengkap dengan persentil, riwayat, dan peringkat provinsi. Perlu `run_pipeline`. |
+| Peringatan Lonjakan | `/peringatan/` | Selesai | Daftar kenaikan bulanan di atas ambang (5–20%). |
 | Peta Klaster Harga (Regional Clustering) | `/klaster-wilayah/` | Selesai | Menampilkan peta 38 provinsi berdasarkan tingkat harga relatif (rendah, menengah, dan tinggi) untuk 13 komoditas dan 23 bulan, dihitung dari seluruh data (bukan sampel). Pengelompokan menggunakan K-Means, GMM, dan Ward. Data disimpan sebagai berkas statis sehingga halaman dapat diakses tanpa koneksi MongoDB. |
 | Pipeline ETL + Airflow + MinIO | - | Selesai | Menangani pembersihan dan pengolahan data, pengarsipan dataset mentah, perhitungan metrik, hingga pemuatan data ke MongoDB. |
+
+## Mesin Data (silver, gold, publish atomik)
+
+`run_pipeline` juga membangun silver (Parquet), skema bintang di DuckDB (`etl/pangan_etl/sql/`), dan gold, lalu
+mengganti koleksi `gold_harga` secara atomik (staging + rename). Koleksi Perbandingan Wilayah kini diganti dengan cara yang sama.
+
+Halaman Cek Harga memakai **median** (provinsi = median kabupaten/kota; nasional = median provinsi), sedangkan
+Perbandingan Wilayah dan panel Daerahku memakai **rata-rata**, sehingga angkanya bisa sedikit berbeda.
+
+Cache Redis bersifat opsional: `docker compose -f docker/docker-compose.yml up -d redis`, lalu isi
+`REDIS_URL=redis://localhost:6379/0`. Tanpa itu dipakai cache di memori.
+
+Dokumen: [DMAIC](docs/dmaic.md) · [keputusan arsitektur](docs/keputusan-arsitektur.md) ·
+[operasional](docs/operasional.md) · [benchmark](docs/hasil-benchmark.md) · [survei](docs/penelitian/survei-kebutuhan.md) ·
+[uji tugas](docs/penelitian/uji-tugas.md)
 
 ## Data
 
@@ -117,6 +134,8 @@ Data aplikasi disimpan dalam database `panganpulse`, dengan koleksi sebagai beri
 - `etl_log`
 - `regional_comparison_prices`
 - `regional_comparison_summary`
+- `gold_harga`
+- `umpan_balik`
 
 **Catatan:** Aplikasi `regional_clustering` di Django hanya menyajikan halaman peta. Datanya berupa berkas statis di `backend/static/regional_clustering/`, bukan koleksi MongoDB.
 
@@ -155,7 +174,7 @@ Sementara itu, skrip ETL di direktori `etl/` menggunakan nilai bawaan yang menga
 Jalankan MongoDB, MinIO, dan mongo-express menggunakan Docker Compose:
 
 ```powershell
-docker compose --env-file .env -f docker/docker-compose.yml up -d mongo minio mongo-express
+docker compose --env-file .env -f docker/docker-compose.yml up -d mongo minio mongo-express redis
 ```
 
 Pastikan seluruh container berhasil dijalankan sebelum melanjutkan ke tahap berikutnya.
@@ -416,6 +435,7 @@ Aplikasi menyediakan beberapa endpoint untuk mengambil data yang ditampilkan pad
 | `GET /api/ringkasan` | `periode`, `pembanding` (YYYY-MM), `ukuran` (`median` / `rata_rata`), `ambang` (5, 10, 15, 20) | Mengambil data ringkasan harga untuk Dashboard. |
 | `GET /api/daerah` | - | Daftar provinsi dan kabupaten/kota untuk pilihan "Daerahku". |
 | `GET /api/daerah/ringkasan` | `provinsi`, `kabupaten_kota` (opsional), `periode`, `pembanding`, `ambang` | Harga rata-rata bulanan, perubahan, dan lonjakan satu daerah (dari data Perbandingan Wilayah). |
+| `GET /api/cek-harga` | `komoditas`, `wilayah` (`Provinsi` atau `Provinsi\|Kab/Kota`), `periode` (opsional) | Label, kalimat ringkas, dan riwayat satu daerah. |
 | `GET /api/tren/options/` | - | Menyediakan pilihan filter komoditas, wilayah, dan periode. |
 | `GET /api/tren/` | `komoditas`, `kabupaten_kota`, serta `periode` (YYYY-MM) atau `start_date` dan `end_date` (YYYY-MM-DD) | Mengambil deret harga harian, ringkasan statistik, dan status tren. |
 | `GET /api/detail/` | `komoditas`, `kabupaten_kota`, `tanggal` (YYYY-MM-DD) | Mengambil detail catatan harga dan anomali pada tanggal tertentu. |
@@ -441,7 +461,7 @@ Terdapat dua kelompok pengujian:
 
 ### 1. Tes Django
 
-Menjalankan 58 tes untuk aplikasi backend:
+Menjalankan 70 tes untuk aplikasi backend:
 
 ```powershell
 cd backend
@@ -451,7 +471,7 @@ cd ..
 
 ### 2. Tes ETL
 
-Menjalankan 28 tes untuk pipeline ETL, klaster, dan skrip `run_all.py`. Pengujian menggunakan `mongomock` sebagai mock MongoDB sehingga tidak membutuhkan koneksi ke database yang sebenarnya.
+Menjalankan 35 tes untuk pipeline ETL, mesin data, SUS, klaster, dan skrip `run_all.py`. Pengujian menggunakan `mongomock` sebagai mock MongoDB sehingga tidak membutuhkan koneksi ke database yang sebenarnya.
 
 ```powershell
 cd etl
@@ -481,6 +501,7 @@ Seluruh konfigurasi lingkungan tersedia dalam file `.env.example`. Salin file te
 | `DJANGO_SECRET_KEY` | Secret key untuk Django. | Kunci pengembangan |
 | `DJANGO_DEBUG` | Mengatur mode debug aplikasi. | `true` |
 | `DJANGO_ALLOWED_HOSTS` | Daftar host yang diizinkan, dipisahkan dengan koma. | Kosong |
+| `REDIS_URL` | Alamat cache Redis (opsional). | Kosong |
 | `MONGO_URI` | URI koneksi MongoDB. | `mongodb://localhost:27017` |
 | `MONGO_DB_NAME` | Nama database MongoDB. | `panganpulse` |
 | `MINIO_ENDPOINT` | Endpoint layanan MinIO. | `localhost:9000` |
