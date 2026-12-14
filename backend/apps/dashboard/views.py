@@ -60,3 +60,21 @@ def api_ringkasan(request):
         provinsi=q.get("provinsi", ""),
         kabupaten_kota=q.get("kabupaten_kota", ""),
     ))
+
+
+@require_GET
+def api_ringkasan_wilayah(request):
+    """Wilayah yang harganya berubah. Parameter: `level`, `periode`, `pembanding`, `ambang`,
+    `arah` (naik | turun | semua), `komoditas`, `provinsi`, `batas`."""
+    q = request.GET
+    return _jawab_json(lambda: ringkasan.wilayah_berubah(
+        get_db(),
+        level=q.get("level", "provinsi"),
+        periode=q.get("periode") or None,
+        pembanding=q.get("pembanding") or None,
+        ambang=q.get("ambang") or None,
+        arah=q.get("arah", "naik"),
+        komoditas=q.get("komoditas", ""),
+        provinsi=q.get("provinsi", ""),
+        batas=q.get("batas", 8),
+    ))

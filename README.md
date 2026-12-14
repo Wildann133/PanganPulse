@@ -431,6 +431,7 @@ Aplikasi menyediakan beberapa endpoint untuk mengambil data yang ditampilkan pad
 | Endpoint | Parameter | Keterangan |
 |---|---|---|
 | `GET /api/ringkasan` | `periode`, `pembanding` (YYYY-MM), `ukuran` (`rata_rata` bawaan / `median`), `ambang` (5, 10, 15, 20), `provinsi`, `kabupaten_kota` | Data Dashboard: harga per komoditas, tren bulanan, sebaran provinsi, dan status data. Data daerah selalu memakai rata-rata. |
+| `GET /api/ringkasan/wilayah` | `level`, `periode`, `pembanding`, `ambang`, `arah` (`naik` / `turun` / `semua`), `komoditas`, `provinsi`, `batas` | Wilayah yang harganya berubah antara dua periode (daftar di Dashboard). |
 | `GET /api/daerah` | - | Daftar provinsi dan kabupaten/kota untuk pilihan "Daerahku". |
 | `GET /api/daerah/ringkasan` | `provinsi`, `kabupaten_kota` (opsional), `periode`, `pembanding`, `ambang` | Harga rata-rata bulanan, perubahan, dan lonjakan satu daerah (dari data Perbandingan Wilayah). |
 | `GET /api/cek-harga` | `komoditas`, `wilayah` (`Provinsi` atau `Provinsi\|Kab/Kota`), `periode` (opsional) | Label, kalimat ringkas, dan riwayat satu daerah. |
@@ -460,7 +461,7 @@ Terdapat dua kelompok pengujian:
 
 ### 1. Tes Django
 
-Menjalankan 74 tes untuk aplikasi backend:
+Menjalankan 78 tes untuk aplikasi backend:
 
 ```powershell
 cd backend
