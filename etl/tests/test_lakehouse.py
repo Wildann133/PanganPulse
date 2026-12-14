@@ -45,7 +45,7 @@ def test_window_metrics(docs):
 
 def test_national_median_is_median_of_provinces_and_labels(docs):
     p2 = docs[0]["cek|CABAI|P2"]["riwayat"][0]
-    assert p2["median_nasional"] == 150 and p2["label"] == "mahal" and p2["peringkat"] == 1
+    assert p2["median_nasional"] == 150 and p2["rata_nasional"] == 150 and p2["label"] == "mahal" and p2["peringkat"] == 1
     assert docs[0]["cek|CABAI|P1"]["riwayat"][0]["label"] == "murah"
     assert docs[0]["cek|CABAI|P2|Kab. C"]["riwayat"][1]["bulan_turun"] == 1
 

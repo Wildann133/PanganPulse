@@ -158,18 +158,6 @@
 <div id="pilihan" data-level="{{ level }}" data-komoditas="{{ komoditas }}" data-nama="{{ komoditas|nama_komoditas }}" data-periode="{{ periode }}"
      data-api="{% url 'cek_harga:api_cek_harga' %}"
      data-peta="{% url 'regional_clustering:index' %}" data-tren="{% url 'price_analysis:index' %}" hidden></div>
-<template id="umpan-balik">
-    <form method="post" action="{% url 'cek_harga:umpan_balik' %}" class="flex flex-wrap items-center gap-2 mt-3">
-        {% csrf_token %}
-        <input type="hidden" name="komoditas"><input type="hidden" name="wilayah"><input type="hidden" name="periode">
-        <input type="hidden" name="level" value="{{ level }}">
-        <span class="text-sm t-ink2">Membantu?</span>
-        <input class="control" name="komentar" maxlength="300" placeholder="Saran (tanpa data pribadi)" aria-label="Saran">
-        <button class="btn" name="membantu" value="ya">Ya</button>
-        <button class="btn" name="membantu" value="tidak">Belum</button>
-    </form>
-</template>
-{% if request.GET.terima_kasih %}<p class="note mx-auto max-w-6xl mb-5" role="status">Terima kasih, masukanmu sudah tersimpan.</p>{% endif %}
 <script src="{% static 'js/posisi_daerah.js' %}"></script>
 {{ chart_ranking|json_script:"data-ranking" }}
 {{ chart_cv|json_script:"data-cv" }}
