@@ -11,7 +11,8 @@
     var el = {
         commodity: $("rc-commodity"), month: $("rc-month"), model: $("rc-model"), province: $("rc-province"),
         source: $("rc-source"), map: $("rc-map"), legend: $("rc-legend"), summary: $("rc-summary"),
-        detailTitle: $("rc-detail-title"), detail: $("rc-detail"), error: $("rc-error")
+        detailTitle: $("rc-detail-title"), detail: $("rc-detail"), error: $("rc-error"),
+        score: $("rc-score"), papua: $("rc-papua")
     };
 
     // "DAERAH ISTIMEWA YOGYAKARTA" (peta) dan "DI Yogyakarta" (data) harus berujung pada kunci yang sama.
@@ -52,14 +53,17 @@
         fill(el.model, data.models);
         el.month.value = data.latest_month;
 
-        LABELS.forEach(function (label, i) {
+        var rentang = LABELS.map(function (label, i) {
             var item = document.createElement("span");
             var chip = document.createElement("i");
             chip.className = "rc-fill-" + i;
             chip.style.background = "var(--cl-" + i + ")";
-            item.append(chip, label);
+            var teks = document.createElement("span");
+            item.append(chip, label, teks);
             el.legend.append(item);
+            return teks;
         });
+        var milikku = null; // kunci provinsi "Daerahku"
 
         // Gambar provinsi
         var shapes = new Map();
@@ -105,8 +109,8 @@
             shapes.forEach(function (shape, id) {
                 var row = lookup.get(id), lvl = level(row, model);
                 counts[lvl] += 1;
-                shape.path.setAttribute("class", "rc-fill-" + lvl + (id === el.province.value ? " is-selected" : ""));
-                var tip = shape.name + " · " + LABELS[lvl];
+                shape.path.setAttribute("class", "rc-fill-" + lvl + (id === milikku ? " is-mine" : "") + (id === el.province.value ? " is-selected" : ""));
+                var tip = shape.name + (id === milikku ? " (daerahmu)" : "") + " · " + LABELS[lvl];
                 if (row) { tip += " · " + rupiah(row.price) + " · indeks " + number(row.ratio); }
                 shape.path.firstChild.textContent = tip;
                 shape.path.setAttribute("aria-label", tip);
@@ -117,10 +121,17 @@
             el.source.textContent = !monthRows.length ? "Tidak ada observasi untuk bulan ini."
                 : sourceName ? "Nama pada sumber: " + sourceName : "";
 
+            // Rentang indeks tiap klaster pada bulan dan komoditas terpilih.
+            rentang.forEach(function (node, i) {
+                var r = monthRows.filter(function (x) { return level(x, model) === i; }).map(function (x) { return x.ratio; });
+                node.textContent = i === NO_DATA || !r.length ? ""
+                    : " (indeks " + number(Math.min.apply(null, r)) + "–" + number(Math.max.apply(null, r)) + ")";
+            });
+
             var score = info.scores[model];
+            el.score.textContent = score !== undefined ? "Skor silhouette " + model + " untuk komoditas ini: " + score : "";
             el.summary.textContent = (shapes.size - counts[NO_DATA]) + "/" + shapes.size + " provinsi berklaster" +
-                " · rendah " + counts[0] + ", menengah " + counts[1] + ", tinggi " + counts[2] +
-                (score !== undefined ? " · skor silhouette " + score : "");
+                " · rendah " + counts[0] + ", menengah " + counts[1] + ", tinggi " + counts[2];
 
             var sel = shapes.get(el.province.value);
             var row = lookup.get(el.province.value);
@@ -133,6 +144,13 @@
                 el.detail.textContent = LABELS[level(row, model)] + " · median " + rupiah(row.price) +
                     " · indeks " + number(row.ratio) + " · " + row.regions + " kabupaten/kota";
             }
+
+            var papua = sel && /PAPUA/.test(el.province.value);
+            el.papua.hidden = !papua;
+            el.papua.textContent = papua ? "Catatan untuk wilayah Papua: jumlah kabupaten/kota per provinsi sedikit" +
+                (row ? " (bulan ini angkanya dari " + row.regions + ")" : "") +
+                ", sehingga beberapa daerah saja bisa menggeser median. Data ini juga tidak memuat biaya angkut, " +
+                "jadi peta tidak menjelaskan penyebab perbedaan harga." : "";
         }
 
         function onCommodityChange() {
@@ -141,8 +159,27 @@
             draw();
         }
 
+        // Tautan dari halaman lain: ?komoditas=...&bulan=...&provinsi=...
+        var query = new URLSearchParams(location.search);
+        var minta = query.get("komoditas");
+        var tidakAda = !!minta && !data.commodities[minta];
+        if (data.commodities[minta]) { el.commodity.value = minta; }
+        if (data.months.indexOf(query.get("bulan")) !== -1) { el.month.value = query.get("bulan"); }
+        var dariTautan = key(query.get("provinsi") || "");
+
+        window.Daerahku.pantau(function (dk) {
+            milikku = dk && shapes.has(key(dk.provinsi)) ? key(dk.provinsi) : null;
+            el.province.value = milikku || "";
+            draw();
+        });
+        if (shapes.has(dariTautan)) { el.province.value = dariTautan; }
+
         el.commodity.addEventListener("change", onCommodityChange);
         [el.month, el.model, el.province].forEach(function (c) { c.addEventListener("change", draw); });
         onCommodityChange();
+        if (tidakAda) {
+            el.source.textContent = minta + " tidak tersedia di peta (hanya komoditas yang tercatat di 2025 dan 2026). " +
+                "Menampilkan " + el.commodity.value + ".";
+        }
     }
 })();

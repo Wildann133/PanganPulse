@@ -414,6 +414,8 @@ Aplikasi menyediakan beberapa endpoint untuk mengambil data yang ditampilkan pad
 | Endpoint | Parameter | Keterangan |
 |---|---|---|
 | `GET /api/ringkasan` | `periode`, `pembanding` (YYYY-MM), `ukuran` (`median` / `rata_rata`), `ambang` (5, 10, 15, 20) | Mengambil data ringkasan harga untuk Dashboard. |
+| `GET /api/daerah` | - | Daftar provinsi dan kabupaten/kota untuk pilihan "Daerahku". |
+| `GET /api/daerah/ringkasan` | `provinsi`, `kabupaten_kota` (opsional), `periode`, `pembanding`, `ambang` | Harga rata-rata bulanan, perubahan, dan lonjakan satu daerah (dari data Perbandingan Wilayah). |
 | `GET /api/tren/options/` | - | Menyediakan pilihan filter komoditas, wilayah, dan periode. |
 | `GET /api/tren/` | `komoditas`, `kabupaten_kota`, serta `periode` (YYYY-MM) atau `start_date` dan `end_date` (YYYY-MM-DD) | Mengambil deret harga harian, ringkasan statistik, dan status tren. |
 | `GET /api/detail/` | `komoditas`, `kabupaten_kota`, `tanggal` (YYYY-MM-DD) | Mengambil detail catatan harga dan anomali pada tanggal tertentu. |
@@ -439,7 +441,7 @@ Terdapat dua kelompok pengujian:
 
 ### 1. Tes Django
 
-Menjalankan 46 tes untuk aplikasi backend:
+Menjalankan 58 tes untuk aplikasi backend:
 
 ```powershell
 cd backend
