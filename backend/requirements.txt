@@ -8,3 +8,6 @@ pymongo==4.19.0
 dnspython==2.9.1
 python-dotenv==1.1.1
 gunicorn==23.0.0
+
+# Hanya untuk tes (apps/regional_comparison/tests.py memakai MongoDB tiruan)
+mongomock==4.3.0

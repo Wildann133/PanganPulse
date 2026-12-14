@@ -33,7 +33,6 @@ def index(request):
     periode_awal = next((p for p in periods if status.get(p, True)), periods[0])
     periode = request.GET.get("periode")
     if periode not in periods:
-        periode = periods[0]
         periode = periode_awal
     komoditas = request.GET.get("komoditas")
     if komoditas not in commodities:
