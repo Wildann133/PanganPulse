@@ -47,6 +47,11 @@ def create_indexes(db):
         [("level", ASCENDING), ("kode_wilayah", ASCENDING),
          ("komoditas", ASCENDING), ("periode", ASCENDING)]
     )
+    # Panel "Daerahku": semua komoditas satu wilayah pada satu periode
+    db[COLLECTION_PRICES].create_index(
+        [("level", ASCENDING), ("periode", ASCENDING),
+         ("provinsi", ASCENDING), ("nama_wilayah", ASCENDING)]
+    )
     db[COLLECTION_SUMMARY].create_index(
         [("level", ASCENDING), ("periode", ASCENDING), ("komoditas", ASCENDING)],
         unique=True,
