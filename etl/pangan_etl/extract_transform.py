@@ -91,7 +91,7 @@ def clean_one_file(path):
     if fmt["thousands_separator"]:
         harga_text = harga_text.str.replace(
             fmt["thousands_separator"], "", regex=False
-        )
+        ).str.replace(",", ".", regex=False)
     long["harga"] = pd.to_numeric(harga_text, errors="coerce")
 
     # Baris valid: identitas lengkap, tanggal valid, harga > 0
