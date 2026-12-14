@@ -101,7 +101,7 @@ a.kembali:hover { text-decoration: underline; }
 
 /* ---------- Navigasi bersama (partials/navbar.html) ---------- */
 .pp-navbar { background: var(--surface); border-bottom: 1px solid var(--border); }
-.pp-nav { display: flex; align-items: center; gap: 24px; max-width: 72rem; margin: 0 auto; padding: 12px 16px; }
+.pp-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; max-width: 72rem; margin: 0 auto; padding: 12px 16px; }
 .pp-brand { font-family: var(--font-head); font-weight: 700; font-size: 1.125rem; color: var(--primary-ink); text-decoration: none; }
 .pp-nav ul { display: flex; flex-wrap: wrap; gap: 20px; list-style: none; }
 .pp-nav ul a { color: var(--ink2); text-decoration: none; font-weight: 500; padding: 4px 0; border-bottom: 2px solid transparent; }
@@ -110,3 +110,15 @@ a.kembali:hover { text-decoration: underline; }
 
 /* Baris wilayah milik pengguna ("Daerahku") pada tabel peringkat */
 table.lengkap tbody tr.baris-daerahku { background: var(--note-bg); font-weight: 600; box-shadow: inset 3px 0 0 var(--primary-ink); }
+
+/* ---------- Cek Harga Wajar ---------- */
+.badge { display: inline-block; border: 1px solid currentColor; border-radius: 999px; padding: 2px 12px; font-weight: 600; font-size: 13px; }
+.badge-murah { color: var(--turun-ink); }
+.badge-wajar { color: var(--primary-ink); }
+.badge-mahal { color: var(--naik-ink); }
+.grafik-mini { width: 100%; height: auto; }
+.grafik-mini polyline { fill: none; vector-effect: non-scaling-stroke; }
+.garis-harga { stroke: var(--seri); stroke-width: 2.5; }
+.garis-banding { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+table.lengkap.dua-kiri th:nth-child(2), table.lengkap.dua-kiri td:nth-child(2) { text-align: left; }
+@media (max-width: 480px) { table.lengkap.dua-kiri th, table.lengkap.dua-kiri td { padding: 8px 4px; } }

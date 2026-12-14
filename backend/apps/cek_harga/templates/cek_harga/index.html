@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% load static regional_filters cek_filters %}
+
+{% block title %}PanganPulse · Cek Harga Wajar{% endblock %}
+
+{% block content %}
+<main class="mx-auto max-w-3xl px-4 py-8 flex flex-col gap-5 min-w-0">
+    <header>
+        <p class="label">PanganPulse</p>
+        <h1 class="t-h1">Cek harga wajar</h1>
+        <p class="text-sm t-ink2">Pilih bahan pangan dan daerahmu, lalu lihat apakah harganya murah, wajar, atau mahal.</p>
+    </header>
+
+    {% if error %}<div class="note" role="alert">{{ error }}</div>{% endif %}
+
+    {% if wilayah_opsi %}
+    <section class="card" aria-label="Pilihan">
+        <form method="get" id="form-cek" class="grid sm:grid-cols-3 gap-3">
+            <div class="field"><label for="komoditas">Bahan pangan</label>
+                <select id="komoditas" name="komoditas" class="control" required>
+                    <option value="">Pilih bahan</option>
+                    {% for k in komoditas_opsi %}<option value="{{ k }}" {% if k == pilih_komoditas %}selected{% endif %}>{{ k|nama_komoditas }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="field"><label for="wilayah">Daerah</label>
+                <select id="wilayah" name="wilayah" class="control" required>
+                    <option value="">Pilih daerah</option>
+                    {% for w in wilayah_opsi %}
+                    <optgroup label="{{ w.provinsi }}">
+                        <option value="{{ w.provinsi }}" {% if w.provinsi == pilih_wilayah %}selected{% endif %}>Seluruh {{ w.provinsi }}</option>
+                        {% for kab in w.kabupaten_kota %}{% with nilai=w.provinsi|add:"|"|add:kab %}
+                        <option value="{{ nilai }}" {% if nilai == pilih_wilayah %}selected{% endif %}>{{ kab|daerah }}</option>
+                        {% endwith %}{% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field"><label for="periode">Bulan</label>
+                <select id="periode" name="periode" class="control">
+                    {% for p in periode_opsi %}<option value="{{ p.nilai }}" {% if p.nilai == pilih_periode %}selected{% endif %}>{{ p.label }}</option>{% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary sm:col-span-3">Cek harga</button>
+        </form>
+    </section>
+    {% endif %}
+
+    {% if hasil %}
+    <section class="card" aria-labelledby="h-hasil">
+        <h2 id="h-hasil" class="label">{{ hasil.komoditas|nama_komoditas }} · {{ nama_periode }}</h2>
+        {% if not hasil.tersedia %}
+            <p class="mt-2">Belum ada data untuk pilihan ini pada {{ nama_periode }}. Coba bulan lain.</p>
+        {% else %}
+            <p class="mt-2"><span class="badge badge-{{ hasil.data.label }}">{{ hasil.data.label|title }}</span>
+                {% if hasil.data.naik_tajam %}<span class="badge badge-mahal">Naik tajam</span>{% endif %}</p>
+            <p class="t-kpi num mt-2">{{ hasil.data.harga|rp }}</p>
+            <p class="mt-1">{{ hasil.kalimat }}</p>
+            <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 num text-sm">
+                <div><dt class="label">Harga tengah {% if hasil.kabupaten_kota %}provinsi{% else %}nasional{% endif %}</dt><dd>{{ hasil.data.median_pembanding|rp }}</dd></div>
+                <div><dt class="label">Harga tengah nasional</dt><dd>{{ hasil.data.median_nasional|rp }}</dd></div>
+                <div><dt class="label">Dari bulan lalu</dt><dd>{{ hasil.data.perubahan_pct|persen_tanda }}</dd></div>
+                <div><dt class="label">Rata-rata 3 bulan</dt><dd>{{ hasil.data.rata3|rp }}</dd></div>
+            </dl>
+            <p class="text-xs t-muted mt-3">{% for n in hasil.jalur %}{{ n|daerah }}{% if not forloop.last %} › {% endif %}{% endfor %}</p>
+            {% if not hasil.lengkap %}<p class="note mt-3">Data {{ nama_periode }} belum lengkap sebulan penuh, jadi angkanya masih bisa berubah.</p>{% endif %}
+            {% if hasil.cakupan_tipis %}<p class="note mt-3">Hanya {{ hasil.data.n_kabkota }} kabupaten/kota di {{ hasil.provinsi }} yang melapor bulan ini. Baca angkanya dengan hati-hati.</p>{% endif %}
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if grafik %}
+    <section class="card" aria-labelledby="h-riwayat">
+        <h2 id="h-riwayat" class="t-card-title">Naik-turun harga</h2>
+        <p class="text-xs t-muted">Garis tebal: daerahmu. Garis putus-putus: harga tengah pembanding.</p>
+        <svg class="grafik-mini mt-2" viewBox="0 0 {{ grafik.lebar }} {{ grafik.tinggi }}" role="img" aria-label="Garis harga dari {{ grafik.awal }} sampai {{ grafik.akhir }}; angkanya ada di tabel di bawah">
+            <polyline class="garis-banding" points="{{ grafik.pembanding }}"></polyline>
+            <polyline class="garis-harga" points="{{ grafik.harga }}"></polyline>
+        </svg>
+        <p class="text-xs t-muted">{{ grafik.awal }} – {{ grafik.akhir }} · terendah {{ grafik.terendah }}, tertinggi {{ grafik.tertinggi }}</p>
+        <details class="mt-3">
+            <summary class="cursor-pointer text-sm t-ink2">Lihat angka per bulan</summary>
+            <div class="overflow-x-auto"><table class="lengkap num">
+                <thead><tr><th>Bulan</th><th>Harga</th><th>Harga tengah pembanding</th><th>Perubahan</th></tr></thead>
+                <tbody>{% for r in riwayat_baru %}<tr><td>{{ r.periode|periode }}</td><td>{{ r.harga|rp }}</td><td>{{ r.median_pembanding|rp }}</td><td>{{ r.perubahan_pct|persen_tanda }}</td></tr>{% endfor %}</tbody>
+            </table></div>
+        </details>
+    </section>
+    {% endif %}
+
+    {% if peringkat.termahal %}
+    <section class="card" aria-labelledby="h-peringkat">
+        <h2 id="h-peringkat" class="t-card-title">Provinsi termurah dan termahal</h2>
+        <p class="text-xs t-muted">Harga tengah nasional {{ peringkat.median_nasional|rp }}</p>
+        <div class="grid sm:grid-cols-2 gap-5 mt-2">
+            <div><p class="label">Termurah</p><ol class="rank">{% for i in peringkat.termurah %}<li><span>{{ i.provinsi }}</span><span class="num">{{ i.harga|rp }}</span></li>{% endfor %}</ol></div>
+            <div><p class="label">Termahal</p><ol class="rank">{% for i in peringkat.termahal %}<li><span>{{ i.provinsi }}</span><span class="num">{{ i.harga|rp }}</span></li>{% endfor %}</ol></div>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if hasil.tersedia %}
+    <section class="card" aria-labelledby="h-umpan">
+        <h2 id="h-umpan" class="t-card-title">Apakah ini membantu?</h2>
+        {% if terima_kasih %}<p class="mt-2" role="status">Terima kasih, masukanmu sudah tersimpan.</p>{% else %}
+        <form method="post" action="{% url 'cek_harga:umpan_balik' %}" class="flex flex-col gap-2 mt-2">
+            {% csrf_token %}
+            <input type="hidden" name="komoditas" value="{{ hasil.komoditas }}">
+            <input type="hidden" name="wilayah" value="{{ pilih_wilayah }}">
+            <input type="hidden" name="periode" value="{{ hasil.periode }}">
+            <input class="control" name="komentar" maxlength="300" placeholder="Saran (opsional, jangan tulis data pribadi)" aria-label="Saran">
+            <div class="flex gap-2">
+                <button class="btn" name="membantu" value="ya">Ya, membantu</button>
+                <button class="btn" name="membantu" value="tidak">Belum</button>
+            </div>
+        </form>{% endif %}
+    </section>
+    {% endif %}
+
+    <details class="card">
+        <summary class="cursor-pointer t-card-title">Arti istilah</summary>
+        <dl class="text-sm mt-2 flex flex-col gap-2">
+            <div><dt><b>Harga tengah (median)</b></dt><dd class="t-ink2">Setengah wilayah lebih murah dari angka ini, setengahnya lagi lebih mahal.</dd></div>
+            <div><dt><b>Murah, wajar, mahal</b></dt><dd class="t-ink2">Wajar bila selisihnya paling banyak 10% dari harga tengah provinsi (untuk kabupaten/kota) atau nasional (untuk provinsi). Ini batas pilihan tim, bukan harga resmi.</dd></div>
+            <div><dt><b>Naik tajam</b></dt><dd class="t-ink2">Naik 10% atau lebih dibanding bulan sebelumnya.</dd></div>
+        </dl>
+    </details>
+
+    <footer class="text-xs t-muted">
+        Sumber: data.go.id, Nilai Harga Rata-Rata Barang Kebutuhan Pokok. Angka adalah rata-rata bulanan, bukan harga hari ini,
+        dan satuannya tidak tercatat di data sumber. Data publik agregat, tanpa data pribadi.
+    </footer>
+</main>
+<script src="{% static 'js/daerahku.js' %}"></script>
+<script src="{% static 'js/cek_harga.js' %}"></script>
+{% endblock %}
