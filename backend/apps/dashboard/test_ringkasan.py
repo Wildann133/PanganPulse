@@ -52,3 +52,25 @@ class RingkasanTests(SimpleTestCase):
             salah = self.client.get(url, {"provinsi": "Narnia"})
         self.assertEqual((ok.status_code, salah.status_code), (200, 400))
         self.assertEqual(ok.json()["ukuran"], "rata_rata")
+
+
+class WilayahBerubahTests(SimpleTestCase):
+    def test_mengikuti_pembanding_dan_arah(self):
+        db = db_ringkasan()
+        naik = ringkasan.wilayah_berubah(db, ambang="5")
+        self.assertEqual((naik["pembanding"], naik["jumlah"]), ("2026-09", 1))
+        self.assertEqual(naik["items"][0]["komoditas"], "CABAI RAWIT")
+        turun = ringkasan.wilayah_berubah(db, periode="2026-09", pembanding="2026-10", ambang="5", arah="turun")
+        self.assertEqual((turun["pembanding"], turun["jumlah"]), ("2026-10", 1))
+
+    def test_jumlah_tidak_terpotong_batas(self):
+        hasil = ringkasan.wilayah_berubah(db_ringkasan(), level="kabupaten_kota", ambang="5", arah="semua", batas=1)
+        self.assertEqual((hasil["jumlah"], len(hasil["items"])), (1, 1))
+
+    def test_tanpa_bulan_sebelumnya_kosong(self):
+        self.assertEqual(ringkasan.wilayah_berubah(db_ringkasan(), periode="2026-09")["jumlah"], 0)
+
+    def test_parameter_salah_ditolak(self):
+        for kw in ({"level": "pulau"}, {"arah": "samping"}, {"ambang": "7"}, {"batas": "x"}, {"pembanding": "1999-01"}):
+            with self.assertRaises(services.ParameterTidakValid):
+                ringkasan.wilayah_berubah(db_ringkasan(), **kw)

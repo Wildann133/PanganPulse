@@ -120,7 +120,7 @@
 <script src="{% static 'js/daerahku.js' %}"></script>
 <script src="{% static 'js/dashboard.js' %}"
         data-api="{% url 'dashboard:api_ringkasan' %}"
-        data-peringatan="{% url 'cek_harga:api_peringatan' %}"
+        data-wilayah="{% url 'dashboard:api_ringkasan_wilayah' %}"
         data-compare="{% url 'regional_comparison:index' %}"
         data-tren="{% url 'price_analysis:index' %}"
         data-peta="{% url 'regional_clustering:index' %}"></script>
