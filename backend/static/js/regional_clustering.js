@@ -124,8 +124,8 @@
             // Rentang indeks tiap klaster pada bulan dan komoditas terpilih.
             rentang.forEach(function (node, i) {
                 var r = monthRows.filter(function (x) { return level(x, model) === i; }).map(function (x) { return x.ratio; });
-                node.textContent = i === NO_DATA || !r.length ? ""
-                    : " (indeks " + number(Math.min.apply(null, r)) + "–" + number(Math.max.apply(null, r)) + ")";
+                var lo = number(Math.min.apply(null, r)), hi = number(Math.max.apply(null, r));
+                node.textContent = i === NO_DATA || !r.length ? "" : " (indeks " + (lo === hi ? lo : lo + "–" + hi) + ")";
             });
 
             var score = info.scores[model];

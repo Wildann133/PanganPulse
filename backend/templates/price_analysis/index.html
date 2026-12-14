@@ -163,8 +163,10 @@
     // Tautan dari halaman lain: ?komoditas=...&provinsi=...&kabupaten_kota=...
     // Hanya nilai yang ada di daftar pilihan yang diterima.
     function pilih(select, nilai) {
+        // Sumber data berbeda bisa menulis "Kab. Bogor" atau "Kab Bogor".
+        function rapikan(t) { return String(t || "").toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim(); }
         var cocok = [].find.call(select.options, function (o) {
-            return o.value && o.value.toLowerCase() === String(nilai || "").toLowerCase();
+            return o.value && rapikan(o.value) === rapikan(nilai);
         });
         if (cocok) { select.value = cocok.value; }
         return !!cocok;
