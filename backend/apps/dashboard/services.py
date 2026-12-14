@@ -72,6 +72,38 @@ def susun_kpi(komoditas, ambang=AMBANG_LONJAKAN):
     }
 
 
+NAMA_BULAN = ("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
+              "Agustus", "September", "Oktober", "November", "Desember")
+
+
+def nama_periode(periode):
+    """'2026-10' -> 'Oktober 2026'."""
+    tahun, bulan = periode.split("-")
+    return f"{NAMA_BULAN[int(bulan) - 1]} {tahun}"
+
+
+def _persen(n):
+    return f"{n:+.1f}%".replace(".", ",")
+
+
+def kalimat_ringkasan(periode, pembanding, kpi, ambang):
+    """Ringkasan satu-dua kalimat untuk warga, dari angka nasional di `susun_kpi`."""
+    if not pembanding:
+        return f"Belum ada bulan pembanding untuk {nama_periode(periode)}."
+    lonjakan = kpi["lonjakan"]
+    awal = f"Pada {nama_periode(periode)} dibanding {nama_periode(pembanding)}, "
+    if lonjakan:
+        contoh = ", ".join(f"{k['nama'].title()} {_persen(k['perubahan_pct'])}" for k in lonjakan[:3])
+        lain = f", dan {len(lonjakan) - 3} lainnya" if len(lonjakan) > 3 else ""
+        teks = awal + f"{len(lonjakan)} komoditas naik {ambang:g}% atau lebih: {contoh}{lain}."
+    else:
+        teks = awal + f"tidak ada komoditas yang naik {ambang:g}% atau lebih."
+    turun = kpi["turun_terbesar"]
+    if turun:
+        teks += f" Turun paling besar: {turun['nama'].title()} {_persen(turun['perubahan_pct'])}."
+    return teks
+
+
 def baca_ambang(mentah):
     if mentah in (None, ""):
         return AMBANG_LONJAKAN
@@ -146,7 +178,9 @@ def bangun_ringkasan(db, periode=None, ukuran="median", pembanding=None, ambang=
             f"{info['jumlah_komoditas']} pada {periode}); perubahan hanya dihitung untuk komoditas yang ada di keduanya."
         )
 
+    kpi = susun_kpi(komoditas, ambang)
     return {
+        "kalimat": kalimat_ringkasan(periode, pembanding, kpi, ambang),
         "periode": periode,
         "pembanding": pembanding,
         "ukuran": ukuran,
@@ -155,7 +189,7 @@ def bangun_ringkasan(db, periode=None, ukuran="median", pembanding=None, ambang=
         "periode_tersedia": [
             {"periode": p["periode"], "lengkap": p["lengkap"], "hari": p["hari_observasi"]} for p in daftar
         ],
-        "kpi": susun_kpi(komoditas, ambang),
+        "kpi": kpi,
         "komoditas": komoditas,
         "tren": tren,
         "status": ambil_status(db),

@@ -7,6 +7,7 @@
 
     var API = document.currentScript.dataset.api;
     var COMPARE = document.currentScript.dataset.compare || ""; // halaman Perbandingan Wilayah (opsional)
+    var API_DAERAH = document.currentScript.dataset.daerah;
     var BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     var FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
     var ARAH = ["semua", "naik", "turun", "tetap"];
@@ -16,7 +17,7 @@
     var state = {
         ukuran: BAWAAN.ukuran, periode: null, pembandingPilihan: "", ambang: null,
         arah: BAWAAN.arah, urut: BAWAAN.urut, cari: BAWAAN.cari,
-        komoditasTren: null, data: null, req: 0
+        komoditasTren: null, data: null, req: 0, reqDaerah: 0
     };
 
     function $(id) { return document.getElementById(id); }
@@ -134,6 +135,8 @@
 
     // ---------- render ----------
     function tampilkan(d) {
+        $("kalimat").textContent = d.kalimat;
+        muatDaerah();
         isiPeriode(d);
         isiPembanding(d);
         isiAmbang(d);
@@ -297,6 +300,53 @@
         sel.value = state.komoditasTren;
     }
 
+    // ---------- panel Daerahku ----------
+    function muatDaerah() {
+        var box = $("daerah-isi"), dk = window.Daerahku.ambil(), d = state.data;
+        var id = ++state.reqDaerah;
+        if (!box) return;
+        box.replaceChildren();
+        if (!d) return;
+        if (!dk) { box.appendChild(el("p", "Pilih daerahmu untuk melihat komoditas yang naik di sana.", "text-sm t-ink2")); return; }
+        var q = new URLSearchParams({ provinsi: dk.provinsi, kabupaten_kota: dk.kabupaten_kota, periode: d.periode, pembanding: d.pembanding || "", ambang: d.ambang_lonjakan });
+        fetch(API_DAERAH + "?" + q.toString(), { headers: { Accept: "application/json" } })
+            .then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) throw new Error(body.error || "Gagal memuat data daerah.");
+                    return body;
+                });
+            })
+            .then(function (data) { if (id === state.reqDaerah) tampilDaerah(box, data); })
+            .catch(function (err) { if (id === state.reqDaerah) box.replaceChildren(el("p", err.message, "text-sm t-ink2")); });
+    }
+
+    function tampilDaerah(box, data) {
+        box.replaceChildren();
+        if (!data.komoditas.length) {
+            box.appendChild(el("p", "Belum ada data " + data.nama + " untuk " + labelPeriode(data.periode) + ".", "text-sm t-ink2"));
+            return;
+        }
+        var naik = data.lonjakan;
+        box.appendChild(el("p", !data.pembanding ? data.nama + ": belum ada bulan pembanding." :
+            naik.length ? data.nama + ": " + naik.length + " komoditas naik " + data.ambang_lonjakan + "% atau lebih."
+                : data.nama + ": tidak ada komoditas yang naik " + data.ambang_lonjakan + "% atau lebih.", "text-sm"));
+        if (naik.length) {
+            var ul = el("ul", null, "rank mt-1");
+            naik.forEach(function (k) {
+                var li = document.createElement("li");
+                var a = el("a", judul(k.nama));
+                a.href = COMPARE + "?" + new URLSearchParams({ komoditas: k.nama, periode: data.periode, level: data.level }).toString();
+                a.title = "Bandingkan dengan wilayah lain";
+                li.appendChild(a);
+                li.appendChild(el("span", rupiah(k.harga_pembanding) + " → " + rupiah(k.harga) + " (" + persen(k.perubahan_pct) + ")", "num"));
+                ul.appendChild(li);
+            });
+            box.appendChild(ul);
+        }
+        box.appendChild(el("p", "Harga rata-rata bulanan di daerah ini, " + labelPeriode(data.periode) +
+            (data.pembanding ? " dibanding " + labelPeriode(data.pembanding) : "") + ".", "text-xs t-muted mt-2"));
+    }
+
     // ---------- grafik ----------
     function dasarLayout(c) {
         return {
@@ -417,5 +467,8 @@
 
     bacaUrl();
     $("cari").value = state.cari;
+    // Buka "Opsi lanjutan" bila tautan yang dibagikan memakai salah satunya.
+    $("opsi-lanjutan").open = !!(state.pembandingPilihan || state.ambang || state.ukuran !== BAWAAN.ukuran || state.urut !== BAWAAN.urut);
+    window.Daerahku.pantau(muatDaerah);
     muat();
 })();

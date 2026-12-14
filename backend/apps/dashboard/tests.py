@@ -130,3 +130,28 @@ class DaerahkuTests(SimpleTestCase):
         with patch("apps.dashboard.views.get_db", return_value=mongomock.MongoClient().panganpulse):
             resp = self.client.get(reverse("dashboard:api_daerah"))
         self.assertEqual(resp.status_code, 503)
+
+
+class KalimatRingkasanTests(SimpleTestCase):
+    def kpi(self, sekarang, sebelumnya):
+        lama = {k: dok(v) for k, v in sebelumnya.items()}
+        return services.susun_kpi(services.bandingkan({k: dok(v) for k, v in sekarang.items()}, lama, "median"))
+
+    def test_menyebut_lonjakan_dan_penurunan(self):
+        teks = services.kalimat_ringkasan("2026-10", "2026-09", self.kpi({"CABAI RAWIT": 125, "TELUR": 90},
+                                          {"CABAI RAWIT": 100, "TELUR": 100}), 10.0)
+        self.assertEqual(teks, "Pada Oktober 2026 dibanding September 2026, 1 komoditas naik 10% atau lebih: "
+                               "Cabai Rawit +25,0%. Turun paling besar: Telur -10,0%.")
+
+    def test_tanpa_lonjakan_dan_tanpa_pembanding(self):
+        kpi = self.kpi({"A": 101}, {"A": 100})
+        self.assertIn("tidak ada komoditas yang naik 10%", services.kalimat_ringkasan("2026-10", "2026-09", kpi, 10.0))
+        self.assertIn("Belum ada bulan pembanding", services.kalimat_ringkasan("2025-01", None, kpi, 10.0))
+
+
+class HalamanDashboardTests(SimpleTestCase):
+    def test_memuat_daerahku_dan_opsi_lanjutan(self):
+        resp = self.client.get(reverse("dashboard:home"))
+        self.assertContains(resp, 'id="daerahku"')
+        self.assertContains(resp, 'id="opsi-lanjutan"')
+        self.assertContains(resp, "js/daerahku.js")
