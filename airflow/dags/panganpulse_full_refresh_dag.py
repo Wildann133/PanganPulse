@@ -111,6 +111,18 @@ def full_refresh():
         return run_load()
 
     @task
+    def bangun_silver_gold():
+        from pangan_etl.lakehouse import run_lakehouse
+
+        return run_lakehouse()
+
+    @task
+    def publish_gold_atomik():
+        from pangan_etl.publish import publish_gold
+
+        return publish_gold()
+
+    @task
     def hitung_klaster():
         from pangan_etl.regional_clustering import DEFAULT_OUTPUT, main
 
@@ -134,7 +146,7 @@ def full_refresh():
             db = client[MONGO_DB_NAME]
             counts = {
                 name: db[name].estimated_document_count()
-                for name in ("harga_pangan", "ringkasan_bulanan", "periode")
+                for name in ("harga_pangan", "ringkasan_bulanan", "periode", "gold_harga")
             }
         if not all(counts.values()):
             raise RuntimeError(f"Koleksi web belum lengkap: {counts}")
@@ -144,7 +156,7 @@ def full_refresh():
         cek_file_mentah() >> arsip_ke_minio() >> normalisasi_harga_harian()
         >> siapkan_mongodb() >> impor_harga_harian() >> bangun_ringkasan_dashboard()
         >> ringkas_harga_bulanan() >> hitung_metrik_perbandingan() >> muat_perbandingan()
-        >> hitung_klaster() >> validasi_data()
+        >> bangun_silver_gold() >> publish_gold_atomik() >> hitung_klaster() >> validasi_data()
     )
 
 

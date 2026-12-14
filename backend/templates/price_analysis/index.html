@@ -16,9 +16,9 @@
         <p class="label mt-2">PanganPulse</p>
         <h1 class="t-h1">Analisis tren harga</h1>
         <p class="text-sm t-ink2">
-            Pergerakan harga harian satu komoditas di satu kabupaten/kota: perubahan harga,
-            titik tertinggi dan terendah, serta tingkat fluktuasi (Coefficient of Variation).
-            Klik satu titik pada grafik untuk melihat rincian data pada tanggal itu.
+            Cek harga satu bahan pangan dari hari ke hari di kabupaten/kotamu: sedang naik atau turun,
+            kapan paling mahal, dan kapan paling murah. Pilih di bawah, lalu klik titik pada grafik
+            untuk melihat rincian hari itu.
         </p>
     </header>
 
@@ -125,7 +125,7 @@
         values.forEach(function (v) {
             var o = document.createElement("option");
             o.value = v;
-            o.textContent = v;
+            o.textContent = select.id === "pa-komoditas" ? window.namaKomoditas(v) : v;
             select.appendChild(o);
         });
     }
@@ -160,6 +160,24 @@
         el.start.disabled = pakaiPeriode;
         el.end.disabled = pakaiPeriode;
     });
+
+    // Tautan dari halaman lain: ?komoditas=...&provinsi=...&kabupaten_kota=...
+    // Hanya nilai yang ada di daftar pilihan yang diterima.
+    function pilih(select, nilai) {
+        // Sumber data berbeda bisa menulis "Kab. Bogor" atau "Kab Bogor".
+        function rapikan(t) { return String(t || "").toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim(); }
+        var cocok = [].find.call(select.options, function (o) {
+            return o.value && rapikan(o.value) === rapikan(nilai);
+        });
+        if (cocok) { select.value = cocok.value; }
+        return !!cocok;
+    }
+    var query = new URLSearchParams(location.search);
+    var adaKomoditas = pilih(el.komoditas, query.get("komoditas"));
+    if (pilih(el.provinsi, query.get("provinsi"))) {
+        fillSelect(el.kabupaten, kabupatenUntuk(el.provinsi.value), "Pilih kabupaten/kota");
+    }
+    var adaWilayah = pilih(el.kabupaten, query.get("kabupaten_kota"));
 
     if (!(opts.komoditas || []).length) {
         showStatus("Data harga belum tersedia di MongoDB. Jalankan pipeline ETL terlebih dahulu.", true);
@@ -241,7 +259,7 @@
             kpi("Harga akhir", rupiah(s.harga_akhir), "Awal " + rupiah(s.harga_awal)),
             kpi("Perubahan", rupiah(s.selisih_rp), persen(s.selisih_persen)),
             kpi("Rata-rata", rupiah(s.harga_rata_rata), data.meta.total_points + " hari data"),
-            kpi("Status tren", s.status_tren, "CV " + s.volatilitas_cv + "%"),
+            kpi("Status tren", s.status_tren, "Naik-turun harga " + s.volatilitas_cv + "%"),
             kpi("Tertinggi", rupiah(s.harga_tertinggi), s.tanggal_tertinggi),
             kpi("Terendah", rupiah(s.harga_terendah), s.tanggal_terendah)
         );
@@ -356,6 +374,8 @@
             el.detailBody.appendChild(table(d.anomali));
         }
     }
+    // Dijalankan terakhir, setelah semua pendengar terpasang.
+    if (adaKomoditas && adaWilayah) { el.form.requestSubmit(); }
 })();
 </script>
 {% endblock %}

@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     'apps.price_analysis.apps.PriceAnalysisConfig',
     'apps.regional_comparison.apps.RegionalComparisonConfig',
     'apps.regional_clustering.apps.RegionalClusteringConfig',
+    'apps.cek_harga.apps.CekHargaConfig',
 ]
 
 MIDDLEWARE = [
@@ -105,6 +106,18 @@ DATABASES = {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
     }
+}
+
+
+# Cache: Redis bila REDIS_URL diisi, selain itu memori proses (cukup untuk lokal).
+REDIS_URL = os.environ.get("REDIS_URL", "")
+CACHES = {
+    "default": (
+        {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL,
+         "OPTIONS": {"socket_connect_timeout": 0.5, "socket_timeout": 0.5}}
+        if REDIS_URL else
+        {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "OPTIONS": {"MAX_ENTRIES": 2000}}
+    )
 }
 
 

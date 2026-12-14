@@ -7,6 +7,8 @@
 
     var API = document.currentScript.dataset.api;
     var COMPARE = document.currentScript.dataset.compare || ""; // halaman Perbandingan Wilayah (opsional)
+    var API_DAERAH = document.currentScript.dataset.daerah;
+    var API_PERINGATAN = document.currentScript.dataset.peringatan;
     var BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     var FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
     var ARAH = ["semua", "naik", "turun", "tetap"];
@@ -16,7 +18,7 @@
     var state = {
         ukuran: BAWAAN.ukuran, periode: null, pembandingPilihan: "", ambang: null,
         arah: BAWAAN.arah, urut: BAWAAN.urut, cari: BAWAAN.cari,
-        komoditasTren: null, data: null, req: 0
+        komoditasTren: null, data: null, req: 0, reqDaerah: 0
     };
 
     function $(id) { return document.getElementById(id); }
@@ -28,7 +30,7 @@
         return s + Math.abs(n).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
     }
     function labelPeriode(p) { return BULAN[parseInt(p.slice(5), 10) - 1] + " " + p.slice(0, 4); }
-    function judul(s) { return s.toLowerCase().replace(/(^|[\s/])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); }); }
+    function judul(s) { return window.namaKomoditas(s); }
     function pendek(s, maks) { maks = maks || 24; return s.length > maks ? s.slice(0, maks - 1) + "…" : s; }
     function tanggalId(iso) {
         var d = new Date(iso + "T00:00:00");
@@ -134,6 +136,9 @@
 
     // ---------- render ----------
     function tampilkan(d) {
+        renderKabar(d);
+        muatDaerah();
+        muatWilayah();
         isiPeriode(d);
         isiPembanding(d);
         isiAmbang(d);
@@ -297,6 +302,133 @@
         sel.value = state.komoditasTren;
     }
 
+    // ---------- kabar harga (bahasa sehari-hari, angka dalam rupiah) ----------
+    function daftarKabar(judulBagian, kelasPanah, panah, rows) {
+        var bagian = el("div");
+        var h = el("p", null, "label mb-1");
+        var ikon = el("span", panah + " ", kelasPanah);
+        ikon.setAttribute("aria-hidden", "true");
+        h.appendChild(ikon);
+        h.appendChild(document.createTextNode(judulBagian));
+        bagian.appendChild(h);
+        var ul = el("ul", null, "rank");
+        rows.forEach(function (k) {
+            var li = document.createElement("li");
+            var kiri = el("span");
+            kiri.appendChild(el("strong", judul(k.nama)));
+            kiri.appendChild(el("span", "dari " + rupiah(k.nilai_pembanding) + " jadi " + rupiah(k.nilai), "block text-sm t-ink2 num"));
+            var selisih = Math.round(k.nilai) - Math.round(k.nilai_pembanding);
+            li.appendChild(kiri);
+            li.appendChild(el("strong", (selisih > 0 ? "naik " : "turun ") + rupiah(Math.abs(selisih)), "num " + (selisih > 0 ? "up" : "down")));
+            ul.appendChild(li);
+        });
+        bagian.appendChild(ul);
+        return bagian;
+    }
+
+    function renderKabar(d) {
+        var box = $("kabar-isi");
+        $("h-kalimat").textContent = "Kabar harga " + labelPeriode(d.periode) + " · seluruh Indonesia";
+        $("kabar-judul").textContent = d.judul_kabar;
+        box.replaceChildren();
+        if (!d.pembanding) return;
+
+        var naik = d.kpi.lonjakan, turun = d.kpi.turun_terbesar;
+        var grid = el("div", null, "grid lg:grid-cols-2 gap-5 mt-3");
+        if (naik.length) grid.appendChild(daftarKabar("Harga naik", "arrow-up", "▲", naik.slice(0, 3)));
+        if (turun) grid.appendChild(daftarKabar("Turun paling banyak", "arrow-down", "▼", [turun]));
+        box.appendChild(grid);
+
+        var catatan = "Dibanding " + labelPeriode(d.pembanding) + ". Disebut naik bila harganya naik " + d.ambang_lonjakan + "% atau lebih" +
+            (naik.length > 3 ? " (" + (naik.length - 3) + " komoditas lain ada di grafik di bawah)" : "") +
+            ". Angka yang dipakai adalah harga " + (d.ukuran === "median" ? "tengah" : "rata-rata") + " dari seluruh daerah, jadi harga di pasarmu bisa berbeda.";
+        box.appendChild(el("p", catatan, "text-xs t-muted mt-3"));
+    }
+
+    // ---------- lonjakan per wilayah (mengikuti periode dan ambang di filter) ----------
+    var AWAL_BARIS = 8, reqWilayah = 0;
+    function muatWilayah(semua) {
+        var d = state.data, id = ++reqWilayah;
+        if (!d) return;
+        var level = $("tingkat-wilayah").value, dk = window.Daerahku.ambil();
+        var provinsi = level === "kabupaten_kota" && dk ? dk.provinsi : "";
+        var q = new URLSearchParams({ level: level, periode: d.periode, ambang: d.ambang_lonjakan, provinsi: provinsi });
+        var ket = $("wilayah-ket"), ul = $("wilayah-daftar"), tombol = $("wilayah-semua");
+        fetch(API_PERINGATAN + "?" + q.toString())
+            .then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) throw new Error(body.error || "Gagal memuat.");
+                    return body;
+                });
+            })
+            .then(function (body) {
+                if (id !== reqWilayah) return;
+                ket.textContent = (provinsi ? "Di " + provinsi + ": " : "") + body.jumlah + " kenaikan " + body.ambang +
+                    "% atau lebih dari bulan sebelumnya, " + labelPeriode(body.periode) + (body.lengkap ? "." : " (belum lengkap).");
+                ul.replaceChildren();
+                body.items.slice(0, semua ? body.items.length : AWAL_BARIS).forEach(function (k) {
+                    var li = document.createElement("li");
+                    var a = el("a", k.nama + " · " + k.nama_wilayah, "kembali");
+                    a.href = COMPARE + "?" + new URLSearchParams({ komoditas: k.komoditas_tautan, periode: body.periode, level: level }).toString();
+                    li.appendChild(a);
+                    li.appendChild(el("span", rupiah(k.harga) + " (" + persen(k.perubahan_pct) + ")", "num"));
+                    ul.appendChild(li);
+                });
+                tombol.hidden = semua || body.items.length <= AWAL_BARIS;
+            })
+            .catch(function (err) {
+                if (id !== reqWilayah) return;
+                ket.textContent = err.message; ul.replaceChildren(); tombol.hidden = true;
+            });
+    }
+
+    // ---------- panel Daerahku ----------
+    function muatDaerah() {
+        var box = $("daerah-isi"), dk = window.Daerahku.ambil(), d = state.data;
+        var id = ++state.reqDaerah;
+        if (!box) return;
+        box.replaceChildren();
+        if (!d) return;
+        if (!dk) { box.appendChild(el("p", "Pilih daerahmu untuk melihat komoditas yang naik di sana.", "text-sm t-ink2")); return; }
+        var q = new URLSearchParams({ provinsi: dk.provinsi, kabupaten_kota: dk.kabupaten_kota, periode: d.periode, pembanding: d.pembanding || "", ambang: d.ambang_lonjakan });
+        fetch(API_DAERAH + "?" + q.toString(), { headers: { Accept: "application/json" } })
+            .then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) throw new Error(body.error || "Gagal memuat data daerah.");
+                    return body;
+                });
+            })
+            .then(function (data) { if (id === state.reqDaerah) tampilDaerah(box, data); })
+            .catch(function (err) { if (id === state.reqDaerah) box.replaceChildren(el("p", err.message, "text-sm t-ink2")); });
+    }
+
+    function tampilDaerah(box, data) {
+        box.replaceChildren();
+        if (!data.komoditas.length) {
+            box.appendChild(el("p", "Belum ada data " + data.nama + " untuk " + labelPeriode(data.periode) + ".", "text-sm t-ink2"));
+            return;
+        }
+        var naik = data.lonjakan;
+        box.appendChild(el("p", !data.pembanding ? data.nama + ": belum ada bulan pembanding." :
+            naik.length ? data.nama + ": " + naik.length + " komoditas naik " + data.ambang_lonjakan + "% atau lebih."
+                : data.nama + ": tidak ada komoditas yang naik " + data.ambang_lonjakan + "% atau lebih.", "text-sm"));
+        if (naik.length) {
+            var ul = el("ul", null, "rank mt-1");
+            naik.forEach(function (k) {
+                var li = document.createElement("li");
+                var a = el("a", judul(k.nama));
+                a.href = COMPARE + "?" + new URLSearchParams({ komoditas: k.nama, periode: data.periode, level: data.level }).toString();
+                a.title = "Bandingkan dengan wilayah lain";
+                li.appendChild(a);
+                li.appendChild(el("span", rupiah(k.harga_pembanding) + " → " + rupiah(k.harga) + " (" + persen(k.perubahan_pct) + ")", "num"));
+                ul.appendChild(li);
+            });
+            box.appendChild(ul);
+        }
+        box.appendChild(el("p", "Harga rata-rata bulanan di daerah ini, " + labelPeriode(data.periode) +
+            (data.pembanding ? " dibanding " + labelPeriode(data.pembanding) : "") + ".", "text-xs t-muted mt-2"));
+    }
+
     // ---------- grafik ----------
     function dasarLayout(c) {
         return {
@@ -417,5 +549,11 @@
 
     bacaUrl();
     $("cari").value = state.cari;
+    // Buka "Opsi lanjutan" bila tautan yang dibagikan memakai salah satunya.
+    $("opsi-lanjutan").open = !!(state.pembandingPilihan || state.ambang || state.ukuran !== BAWAAN.ukuran || state.urut !== BAWAAN.urut);
+    window.Daerahku.pantau(muatDaerah);
+    window.Daerahku.pantau(function () { muatWilayah(); });
+    $("tingkat-wilayah").addEventListener("change", function () { muatWilayah(); });
+    $("wilayah-semua").addEventListener("click", function () { muatWilayah(true); });
     muat();
 })();

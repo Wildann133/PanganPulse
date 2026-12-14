@@ -87,6 +87,7 @@ MONGO_DB_NAME = os.environ.get("MONGO_DB_NAME", "panganpulse")
 
 COLLECTION_PRICES = "regional_comparison_prices"    # 1 dokumen = 1 wilayah
 COLLECTION_SUMMARY = "regional_comparison_summary"  # 1 dokumen = 1 komoditas
+COLLECTION_GOLD = "gold_harga"                      # dokumen siap saji (Cek Harga)
 
 # ---------------------------------------------------------------------------
 # MinIO (Object Storage untuk arsip dataset mentah / staging)

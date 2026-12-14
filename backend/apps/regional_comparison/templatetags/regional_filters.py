@@ -1,6 +1,8 @@
 """Filter template kecil untuk format angka gaya Indonesia (titik ribuan, koma desimal)."""
 from django import template
 
+from utils import nama
+
 register = template.Library()
 
 
@@ -50,3 +52,8 @@ def warna_selisih(value):
     if value is None or value == "" or float(value) == 0:
         return "t-ink2"
     return "up" if float(value) > 0 else "down"
+
+
+@register.filter
+def nama_komoditas(value):
+    return nama.nama_komoditas(value)
