@@ -23,6 +23,12 @@ class RegionalClusteringPageTests(SimpleTestCase):
         self.assertContains(response, "regional_clustering.js")
         self.assertContains(response, 'id="rc-source"')
 
+    def test_researcher_options_and_daerahku(self):
+        response = self.client.get(reverse("regional_clustering:index"))
+        self.assertContains(response, "Opsi untuk peneliti")
+        self.assertContains(response, 'id="daerahku"')
+        self.assertContains(response, 'id="rc-papua"')
+
     def test_url_is_klaster_wilayah(self):
         self.assertEqual(reverse("regional_clustering:index"), "/klaster-wilayah/")
 

@@ -4,6 +4,8 @@ Koleksi `ringkasan_bulanan` dan `periode` dibuat oleh etl/mongo/build_ringkasan.
 jadi view tidak pernah menghitung ulang dari jutaan dokumen mentah.
 """
 
+from utils.nama import nama_komoditas
+
 UKURAN_VALID = ("median", "rata_rata")   # daftar putih untuk parameter `ukuran`
 AMBANG_LONJAKAN = 10.0                   # kenaikan (%) yang dianggap lonjakan (bawaan)
 AMBANG_PILIHAN = (5.0, 10.0, 15.0, 20.0)  # daftar putih untuk parameter `ambang`
@@ -70,6 +72,29 @@ def susun_kpi(komoditas, ambang=AMBANG_LONJAKAN):
             reverse=True,
         ),
     }
+
+
+def _sebut(nama):
+    """["A"] -> "A"; ["A", "B"] -> "A dan B"; lebih dari dua -> "A, B, dan 3 lainnya"."""
+    nama = [nama_komoditas(n) for n in nama]
+    if len(nama) <= 2:
+        return " dan ".join(nama)
+    return f"{nama[0]}, {nama[1]}, dan {len(nama) - 2} lainnya"
+
+
+def judul_kabar(pembanding, kpi):
+    """Judul pendek berbahasa sehari-hari; rincian harganya ditampilkan sebagai daftar di halaman."""
+    if not pembanding:
+        return "Belum ada bulan sebelumnya untuk dibandingkan"
+    naik = [k["nama"] for k in kpi["lonjakan"]]
+    turun = kpi["turun_terbesar"]
+    if naik and turun:
+        return f"{_sebut(naik)} naik, {nama_komoditas(turun['nama'])} turun"
+    if naik:
+        return f"Harga {_sebut(naik)} naik"
+    if turun:
+        return f"Tidak ada kenaikan besar, {nama_komoditas(turun['nama'])} turun"
+    return "Tidak ada kenaikan harga yang besar"
 
 
 def baca_ambang(mentah):
@@ -146,7 +171,9 @@ def bangun_ringkasan(db, periode=None, ukuran="median", pembanding=None, ambang=
             f"{info['jumlah_komoditas']} pada {periode}); perubahan hanya dihitung untuk komoditas yang ada di keduanya."
         )
 
+    kpi = susun_kpi(komoditas, ambang)
     return {
+        "judul_kabar": judul_kabar(pembanding, kpi),
         "periode": periode,
         "pembanding": pembanding,
         "ukuran": ukuran,
@@ -155,7 +182,7 @@ def bangun_ringkasan(db, periode=None, ukuran="median", pembanding=None, ambang=
         "periode_tersedia": [
             {"periode": p["periode"], "lengkap": p["lengkap"], "hari": p["hari_observasi"]} for p in daftar
         ],
-        "kpi": susun_kpi(komoditas, ambang),
+        "kpi": kpi,
         "komoditas": komoditas,
         "tren": tren,
         "status": ambil_status(db),

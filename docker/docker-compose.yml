@@ -50,6 +50,15 @@ services:
     volumes:
       - minio_data:/data
     command: server /data --console-address ":9001"
+  # Redis (cache halaman Cek Harga, opsional). Aktifkan dengan REDIS_URL=redis://localhost:6379/0
+  redis:
+    image: redis:7.4-alpine
+    container_name: panganpulse-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+
   # Airflow (orkestrasi pipeline PanganPulse): http://localhost:8080  (login admin / admin)
   # Pertama kali dijalankan butuh `--build` karena image dibuat dari docker/Dockerfile.airflow.
   airflow:
