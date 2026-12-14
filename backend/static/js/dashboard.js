@@ -112,9 +112,6 @@
         $("ambang").value = state.ambang ? state.tandai + ":" + state.ambang : "0";
         ringkasan(d, j);
         kartu(d, j);
-        $("catatan-kartu").textContent = "Harga " + (d.ukuran === "median" ? "tengah" : "rata-rata") + " " +
-            (d.provinsi ? "di " + namaWilayah(d) : "seluruh daerah") + ", jadi harga di pasarmu bisa berbeda. " +
-            "Satuan komoditas tidak tercatat, jadi harga antarkomoditas tidak sepenuhnya sebanding.";
         tabel(d, rows, j);
         grafik(d);
         lonjakan();
