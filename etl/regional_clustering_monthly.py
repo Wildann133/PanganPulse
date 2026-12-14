@@ -1,11 +1,8 @@
-"""Audit acak per file dan cluster tingkat harga relatif per provinsi-bulan."""
-import csv
+"""Hitung klaster harga relatif per provinsi dan bulan dari seluruh data sumber."""
 import json
-import mmap
-import random
-import re
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 import pandas as pd
@@ -13,7 +10,8 @@ from sklearn.cluster import AgglomerativeClustering, KMeans
 from sklearn.metrics import silhouette_score
 from sklearn.mixture import GaussianMixture
 
-from pangan_etl.config import RAW_DIR, RAW_FILES, SOURCE_FORMATS
+from pangan_etl.config import COLUMNS_RENAME, NON_DATE_COLUMNS, RAW_DIR, RAW_FILES, SOURCE_FORMATS
+from pangan_etl.extract_transform import _normalize_region_name, _read_raw
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "backend/static/regional_clustering/monthly.json"
@@ -38,70 +36,63 @@ COMMODITY_SOURCES = {
 }
 
 
-def sample_file(path, quota, rng):
+def read_prices(path, today):
     fmt = SOURCE_FORMATS[path.name]
-    wide = fmt["encoding"] == "utf-16"
-    encoding = "utf-16-le" if wide else "utf-8-sig"
-    newline = b"\n\x00" if wide else b"\n"
-    # Index only newline offsets. Decode and parse only selected physical rows.
-    with path.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        starts = [0] + [m.end() for m in re.finditer(newline, data)]
-        if starts[-1] != len(data):
-            starts.append(len(data))
-        indices = rng.sample(range(1, len(starts) - 1), min(quota, len(starts) - 2))
-        def fields(i):
-            line = data[starts[i]:starts[i+1]].decode(encoding).strip("\ufeff\r\n")
-            return next(csv.reader([line], delimiter=fmt["sep"], strict=True))
-        header = [v.strip() for v in fields(0)]
-        rows = [fields(i) for i in indices]
-    return header, rows
+    raw = _read_raw(path)
+    date_headers = raw.columns.difference(NON_DATE_COLUMNS, sort=False)
+    dates = pd.Series(pd.to_datetime(date_headers, format=fmt["date_format"], errors="coerce"),
+                      index=date_headers)
+    dates = dates[dates.between(pd.Timestamp("2025-01-01"), pd.Timestamp(today))]
+    data = raw.rename(columns=COLUMNS_RENAME)
+    data["provinsi"] = data["provinsi"].str.strip().str.upper()
+    data["kabupaten_kota"] = _normalize_region_name(data["kabupaten_kota"]).str.upper()
+    data["komoditas"] = data["komoditas"].str.strip().str.upper()
+    data = data[data["provinsi"].fillna("").ne("") & data["kabupaten_kota"].fillna("").ne("")]
+    data = data.rename(columns={"provinsi": "province", "kabupaten_kota": "region",
+                                "komoditas": "commodity"})
+    parts = []
+    identifiers = ["province", "region", "commodity"]
+    for year, columns in dates.groupby(dates.dt.year):
+        if year not in (2025, 2026):
+            continue
+        source_names = {
+            names[year - 2025]: commodity for commodity, names in COMMODITY_SOURCES.items()
+        }
+        selected = data.loc[data["commodity"].isin(source_names), identifiers + list(columns.index)].copy()
+        if selected.empty:
+            continue
+        selected["commodity"] = selected["commodity"].map(source_names)
+        prices = selected.melt(id_vars=identifiers, var_name="day", value_name="price")
+        prices["day"] = prices["day"].map(columns)
+        values = prices["price"].str.strip()
+        if fmt["thousands_separator"]:
+            values = values.str.replace(fmt["thousands_separator"], "", regex=False)
+        prices["price"] = pd.to_numeric(values, errors="coerce").astype(float)
+        parts.append(prices.loc[np.isfinite(prices["price"]) & prices["price"].gt(0)])
+    return parts, len(raw)
 
 
 def main():
-    rng = random.Random(42)
     today = date.today()
     observations = []
     audit = {}
     for filename in RAW_FILES:
-        fmt = SOURCE_FORMATS[filename]
-        header, rows = sample_file(RAW_DIR / filename, 540 if filename == "data-2026.csv" else 119, rng)
-        dates = [(i, datetime.strptime(col, fmt["date_format"]).date()) for i, col in enumerate(header) if re.fullmatch(r"\d+/\d+/\d+", col)]
-        valid_rows = 0
-        for row in rows:
-            if len(row) != len(header):
-                continue
-            prov = row[header.index("Provinsi")].strip().upper()
-            commodity = row[header.index("Komoditas")].strip().upper()
-            region = row[header.index("Kabupaten Kota")].strip().upper()
-            if not all((prov, commodity, region)):
-                continue
-            before = len(observations)
-            for i, day in dates:
-                value = row[i].strip()
-                if fmt["thousands_separator"]:
-                    value = value.replace(fmt["thousands_separator"], "")
-                try:
-                    price = float(value)
-                except ValueError:
-                    continue
-                if date(2025, 1, 1) <= day <= today and np.isfinite(price) and price > 0:
-                    observations.append((day, prov, region, commodity, price))
-            valid_rows += len(observations) > before
-        audit[filename] = {"sample": len(rows), "valid": valid_rows}
-    df = pd.DataFrame(observations, columns=["day", "province", "region", "commodity", "price"])
-    latest = df.day.max()
-    source_lookup = {
-        (year, name): commodity
-        for commodity, names in COMMODITY_SOURCES.items()
-        for year, name in zip((2025, 2026), names)
-    }
-    df["commodity"] = [
-        source_lookup.get((day.year, name)) for day, name in zip(df.day, df.commodity)
-    ]
-    df = df.dropna(subset=["commodity"]).copy()
-    df["month"] = df.day.map(lambda d: d.isoformat()[:7])
+        parts, source_rows = read_prices(RAW_DIR / filename, today)
+        observations.extend(parts)
+        audit[filename] = {"sourceRows": source_rows, "validPrices": sum(map(len, parts))}
+    if not observations:
+        raise ValueError("Tidak ada data harga untuk komoditas peta.")
+    prices = pd.concat(observations, ignore_index=True)
+    if prices.empty:
+        raise ValueError("Tidak ada harga valid untuk komoditas peta.")
+    latest = prices["day"].max().date()
+    # Satu harga per kabupaten/kota dan tanggal, agar baris duplikat
+    # tidak memberi bobot tambahan pada tanggal yang sama.
+    daily = (prices.groupby(["province", "region", "commodity", "day"], as_index=False)
+             .agg(price=("price", "median")))
+    daily["month"] = daily["day"].dt.strftime("%Y-%m")
     keys = ["month", "province", "commodity"]
-    regional = df.groupby(keys + ["region"]).price.median()
+    regional = daily.groupby(keys + ["region"]).price.median()
     local = regional.groupby(keys).agg(price="median", regions="size").reset_index()
     peers = local.groupby(["month", "commodity"]).price
     local["peers"] = peers.transform("size")
@@ -127,12 +118,21 @@ def main():
             "sourceNames": dict(zip(("2025", "2026"), COMMODITY_SOURCES[commodity])),
         }
     result = {"latest": str(latest), "audit": audit, "commodities": catalog,
-              "models": list(models), "observations": len(df),
+              "models": list(models), "observations": len(daily),
               "months": [str(m) for m in pd.period_range("2025-01", today, freq="M")],
               "rows": json.loads(local.round(2).to_json(orient="records"))}
     OUTPUT.parent.mkdir(exist_ok=True, parents=True)
-    OUTPUT.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
-    print(f"{len(catalog)} komoditas, {len(local)} observasi provinsi-komoditas-bulan")
+    file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=OUTPUT.parent, delete=False)
+    temporary = Path(file.name)
+    try:
+        with file:
+            json.dump(result, file, ensure_ascii=False, separators=(",", ":"))
+        temporary.replace(OUTPUT)
+    finally:
+        temporary.unlink(missing_ok=True)
+    source_total = sum(item["sourceRows"] for item in audit.values())
+    print(f"{source_total:,} baris sumber, {len(daily):,} harga harian, "
+          f"{len(catalog)} komoditas, {len(local):,} kombinasi provinsi-komoditas-bulan")
 
 
 if __name__ == "__main__":

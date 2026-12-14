@@ -27,7 +27,7 @@ PanganPulse merupakan dashboard pemantauan harga pangan di Indonesia yang menyaj
 | Perbandingan Wilayah | `/perbandingan-wilayah/` | Selesai | Membandingkan harga antarwilayah melalui selisih harga, peringkat wilayah, dan tingkat disparitas menggunakan Coefficient of Variation (CV). |
 | Analisis Tren Harga | `/price-analysis/` | Selesai | Menampilkan tren harga harian, ringkasan statistik, status tren, serta detail harga pada tanggal tertentu melalui interaksi dengan titik grafik. |
 | Pipeline ETL + Airflow + MinIO | - | Selesai | Menangani pembersihan dan pengolahan data, pengarsipan dataset mentah, perhitungan metrik, hingga pemuatan data ke MongoDB. |
-| Regional Clustering | - | Belum diimplementasikan | Aplikasi Django masih berupa kerangka awal. Persiapan matriks untuk proses clustering sudah tersedia di `etl/ETL.ipynb`. |
+| Regional Clustering | http://127.0.0.1:8000/klaster-wilayah/ | Tersedia | Peta klaster harga relatif antarprovinsi per komoditas dan bulan. |
 
 ## Data
 
@@ -69,7 +69,7 @@ Struktur utama repository:
 
 ```text
 backend/   Django. Berisi aplikasi dashboard, regional_comparison,
-           price_analysis, dan regional_clustering (belum diimplementasikan).
+           price_analysis, dan regional_clustering.
 
 etl/       Pipeline ETL (pangan_etl), skrip MongoDB (mongo),
            ETL.ipynb, dan pengujian (tests).
@@ -396,7 +396,7 @@ Beberapa kendala yang mungkin ditemukan saat menjalankan proyek beserta langkah 
 
 Beberapa bagian proyek masih memiliki keterbatasan yang dapat dikembangkan lebih lanjut:
 
-- **Regional Clustering:** Fitur clustering wilayah belum diimplementasikan. Saat ini, aplikasi Django baru berupa kerangka awal dan persiapan matriks clustering tersedia di `etl/ETL.ipynb`.
+- **Regional Clustering:** Halaman membaca data statis dan dapat dibuka dengan Django tanpa Docker. Untuk memperbarui data dari CSV sumber, jalankan `python etl/regional_clustering_monthly.py` dari root proyek setelah memasang dependensi ETL.
 - **Integrasi Airflow:** DAG Airflow baru mencakup pipeline Regional Comparison. Proses pengolahan data untuk Dashboard dan Analisis Tren Harga melalui skrip `etl/mongo/` masih dijalankan secara manual.
 - **Deployment Django:** Aplikasi Django belum dimasukkan sebagai layanan dalam `docker-compose.yml`, sehingga web masih dijalankan melalui development server menggunakan `runserver`.
 - **Versi Image MinIO:** Image MinIO masih menggunakan tag `latest`. Penggunaan versi spesifik disarankan agar versi layanan lebih konsisten.
