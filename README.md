@@ -28,8 +28,7 @@ PanganPulse merupakan dashboard pemantauan harga pangan di Indonesia yang menyaj
 | Ringkasan Harga (Dashboard) | `/` | Selesai | Menampilkan median atau rata-rata harga setiap komoditas per periode, termasuk perubahan harga serta filter berdasarkan ambang kenaikan dan penurunan. |
 | Perbandingan Wilayah | `/perbandingan-wilayah/` | Selesai | Membandingkan harga antarwilayah melalui selisih harga, peringkat wilayah, dan tingkat disparitas menggunakan Coefficient of Variation (CV). |
 | Analisis Tren Harga | `/price-analysis/` | Selesai | Menampilkan tren harga harian, ringkasan statistik, status tren, serta detail harga pada tanggal tertentu melalui interaksi dengan titik grafik. |
-| Cek Harga Wajar | `/cek-harga/` | Selesai | Menjawab apakah harga suatu bahan di provinsi atau kabupaten/kota tergolong murah, wajar, atau mahal, lengkap dengan persentil, riwayat, dan peringkat provinsi. Perlu `run_pipeline`. |
-| Peringatan Lonjakan | `/peringatan/` | Selesai | Daftar kenaikan bulanan di atas ambang (5–20%). |
+| Harga wajar dan lonjakan | di `/perbandingan-wilayah/` dan `/` | Selesai | Kartu Daerahku memberi label murah, wajar, atau mahal; Ringkasan Harga memuat wilayah yang melonjak. Perlu `run_pipeline`. |
 | Peta Klaster Harga (Regional Clustering) | `/klaster-wilayah/` | Selesai | Menampilkan peta 38 provinsi berdasarkan tingkat harga relatif (rendah, menengah, dan tinggi) untuk 13 komoditas dan 23 bulan, dihitung dari seluruh data (bukan sampel). Pengelompokan menggunakan K-Means, GMM, dan Ward. Data disimpan sebagai berkas statis sehingga halaman dapat diakses tanpa koneksi MongoDB. |
 | Pipeline ETL + Airflow + MinIO | - | Selesai | Menangani pembersihan dan pengolahan data, pengarsipan dataset mentah, perhitungan metrik, hingga pemuatan data ke MongoDB. |
 
@@ -38,8 +37,7 @@ PanganPulse merupakan dashboard pemantauan harga pangan di Indonesia yang menyaj
 `run_pipeline` juga membangun silver (Parquet), skema bintang di DuckDB (`etl/pangan_etl/sql/`), dan gold, lalu
 mengganti koleksi `gold_harga` secara atomik (staging + rename). Koleksi Perbandingan Wilayah kini diganti dengan cara yang sama.
 
-Halaman Cek Harga memakai **median** (provinsi = median kabupaten/kota; nasional = median provinsi), sedangkan
-Perbandingan Wilayah dan panel Daerahku memakai **rata-rata**, sehingga angkanya bisa sedikit berbeda.
+Harga wilayah di kartu "wajar atau tidak" sama dengan Perbandingan Wilayah (rata-rata); pembandingnya memakai median.
 
 Cache Redis bersifat opsional: `docker compose -f docker/docker-compose.yml up -d redis`, lalu isi
 `REDIS_URL=redis://localhost:6379/0`. Tanpa itu dipakai cache di memori.
@@ -436,6 +434,7 @@ Aplikasi menyediakan beberapa endpoint untuk mengambil data yang ditampilkan pad
 | `GET /api/daerah` | - | Daftar provinsi dan kabupaten/kota untuk pilihan "Daerahku". |
 | `GET /api/daerah/ringkasan` | `provinsi`, `kabupaten_kota` (opsional), `periode`, `pembanding`, `ambang` | Harga rata-rata bulanan, perubahan, dan lonjakan satu daerah (dari data Perbandingan Wilayah). |
 | `GET /api/cek-harga` | `komoditas`, `wilayah` (`Provinsi` atau `Provinsi\|Kab/Kota`), `periode` (opsional) | Label, kalimat ringkas, dan riwayat satu daerah. |
+| `GET /api/peringatan` | `level`, `periode`, `ambang`, `provinsi` (opsional) | Wilayah yang harganya melonjak. |
 | `GET /api/tren/options/` | - | Menyediakan pilihan filter komoditas, wilayah, dan periode. |
 | `GET /api/tren/` | `komoditas`, `kabupaten_kota`, serta `periode` (YYYY-MM) atau `start_date` dan `end_date` (YYYY-MM-DD) | Mengambil deret harga harian, ringkasan statistik, dan status tren. |
 | `GET /api/detail/` | `komoditas`, `kabupaten_kota`, `tanggal` (YYYY-MM-DD) | Mengambil detail catatan harga dan anomali pada tanggal tertentu. |

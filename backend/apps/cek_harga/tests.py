@@ -22,8 +22,6 @@ def isi_gold(db, versi="v1"):
          "wilayah": [{"provinsi": "Jawa Barat", "kabupaten_kota": ["Kota Bogor"]}]},
         {"_id": "cek|CABAI RAWIT|Jawa Barat|Kota Bogor", "jalur": ["Indonesia", "Jawa Barat", "Kota Bogor"],
          "riwayat": [bulan("2026-10", 78400, "mahal"), bulan("2026-11", 70000)]},
-        {"_id": "peringkat|CABAI RAWIT|2026-10", "median_nasional": 65000,
-         "items": [{"provinsi": "Jawa Barat", "harga": 78400, "peringkat": 1, "selisih_pct": 20.0}]},
         {"_id": "lonjakan|provinsi|2026-10", "items": [
             {"komoditas": "CABAI RAWIT", "wilayah": "Jawa Barat", "provinsi": "Jawa Barat",
              "harga": 78400, "perubahan_pct": 12.0, "bulan_naik": 3},
@@ -79,24 +77,22 @@ class ServicesTests(Dasar):
             self.assertEqual(self.cek().status_code, 200)
 
 
-class HalamanTests(Dasar):
-    def test_cek_harga_tampil_lengkap(self):
-        r = self.client.get(reverse("cek_harga:index"),
-                            {"komoditas": "CABAI RAWIT", "wilayah": "Jawa Barat|Kota Bogor"})
-        self.assertContains(r, "badge-mahal")
-        self.assertContains(r, "Rp78.400")
-        self.assertContains(r, "<polyline", count=2)
-
+class ApiDanHalamanTests(Dasar):
     def test_peringatan_menyaring_ambang_dan_provinsi(self):
-        url = reverse("cek_harga:peringatan")
-        self.assertContains(self.client.get(url), "1 lonjakan")
-        self.assertContains(self.client.get(url, {"ambang": 5}), "2 lonjakan")
-        self.assertContains(self.client.get(url, {"ambang": 5, "provinsi": "Jawa Barat"}), "1 lonjakan")
+        url = reverse("cek_harga:api_peringatan")
+        self.assertEqual(self.client.get(url).json()["jumlah"], 1)
+        self.assertEqual(self.client.get(url, {"ambang": 5}).json()["jumlah"], 2)
+        data = self.client.get(url, {"ambang": 5, "provinsi": "Jawa Barat"}).json()
+        self.assertEqual([i["nama"] for i in data["items"]], ["Cabai Rawit"])
         self.assertEqual(self.client.get(url, {"ambang": 7}).status_code, 400)
 
     def test_data_belum_dipublish(self):
         self.db.gold_harga.drop()
-        self.assertEqual(self.client.get(reverse("cek_harga:index")).status_code, 503)
+        self.assertEqual(self.client.get(reverse("cek_harga:api_peringatan")).status_code, 503)
+
+    def test_menyatu_di_halaman_lama(self):
+        self.assertContains(self.client.get(reverse("dashboard:home")), 'id="wilayah-daftar"')
+        self.assertEqual(self.client.get("/peringatan/").status_code, 404)
 
     def test_umpan_balik(self):
         url = reverse("cek_harga:umpan_balik")

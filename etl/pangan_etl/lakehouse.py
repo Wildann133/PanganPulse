@@ -72,7 +72,7 @@ def build_documents(con, version):
         ORDER BY k.komoditas, m.wilayah_id, m.periode
     """)
 
-    checks, alerts, ranks = {}, {}, {}
+    checks, alerts = {}, {}
     history_keys = (
         "periode", "harga", "median_pembanding", "median_nasional", "selisih_pct", "perubahan_pct",
         "rata3", "persentil", "peringkat", "total_wilayah", "bulan_naik", "bulan_turun",
@@ -94,18 +94,8 @@ def build_documents(con, version):
                 "komoditas": r["komoditas"], "wilayah": wilayah, "provinsi": r["provinsi"],
                 "harga": r["harga"], "perubahan_pct": r["perubahan_pct"], "bulan_naik": r["bulan_naik"],
             })
-        if r["level"] == "provinsi":
-            key = f"peringkat|{r['komoditas']}|{r['periode']}"
-            ranks.setdefault(key, {
-                "_id": key, "median_nasional": r["median_nasional"], "items": [],
-            })["items"].append({"provinsi": r["provinsi"], "harga": r["harga"],
-                                "peringkat": r["peringkat"], "selisih_pct": r["selisih_pct"]})
-
     for doc in alerts.values():
         doc["items"].sort(key=lambda i: (-i["perubahan_pct"], i["komoditas"], i["wilayah"]))
-    for doc in ranks.values():
-        doc["items"].sort(key=lambda i: (i["peringkat"], i["provinsi"]))
-
     regions = {}
     for r in _records(con, "SELECT provinsi, kabupaten_kota FROM dim_wilayah WHERE level <> 'nasional' ORDER BY 1, 2"):
         children = regions.setdefault(r["provinsi"], [])
@@ -119,7 +109,7 @@ def build_documents(con, version):
         "wilayah": [{"provinsi": p, "kabupaten_kota": k} for p, k in regions.items()],
         "ambang": THRESHOLDS,
     }
-    return [meta, *checks.values(), *alerts.values(), *ranks.values()]
+    return [meta, *checks.values(), *alerts.values()]
 
 
 def build_gold(silver_path=SILVER_PATH, gold_dir=GOLD_DIR):
