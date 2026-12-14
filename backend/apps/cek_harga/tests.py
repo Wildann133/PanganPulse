@@ -48,8 +48,8 @@ class ServicesTests(Dasar):
     def test_kalimat_awam_dan_bulan_awal_adalah_bulan_lengkap(self):
         data = self.cek().json()
         self.assertEqual(data["periode"], "2026-10")
-        self.assertEqual(data["kalimat"], "Harga Cabai Rawit di Kota Bogor Rp78.400: 12% di atas harga tengah "
-                         "Jawa Barat, lebih mahal daripada 80% kabupaten/kota lain, naik 3 bulan berturut-turut.")
+        self.assertEqual(data["kalimat"], "Harga Cabai Rawit di Kota Bogor Rp78.400, 12% di atas median "
+                         "Jawa Barat, termasuk 20% termahal nasional, naik 3 bulan berturut-turut.")
         self.assertEqual(len(data["riwayat"]), 1)   # bulan sesudah periode tidak ikut
         self.assertTrue(data["cakupan_tipis"])
 

@@ -63,6 +63,12 @@
 
     {% include "partials/daerahku.html" with isi="daerah-posisi" %}
 
+    <section class="card" aria-labelledby="h-sebaran">
+        <h2 id="h-sebaran" class="t-card-title">Posisi di antara seluruh {% if level == "kabupaten_kota" %}kabupaten/kota{% else %}provinsi{% endif %}</h2>
+        <p class="text-sm t-ink2">Merah: 20% termahal. Garis titik-titik: median. Klik batang untuk memilih daerah.{% if level != "kabupaten_kota" %} Untuk posisi kota, ganti tingkat wilayah ke kabupaten/kota.{% endif %}</p>
+        <div id="grafik-sebaran" class="mt-3" style="height:18rem" role="img" aria-label="Grafik batang harga semua wilayah; rinciannya ada di tabel peringkat"></div>
+    </section>
+
     {% if summary %}
     <!-- KARTU RINGKASAN -->
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Angka ringkas">
@@ -119,7 +125,7 @@
                 </thead>
                 <tbody>
                 {% for r in ranking %}
-                    <tr data-wilayah="{{ r.nama_wilayah }}" data-provinsi="{{ r.provinsi }}" data-peringkat="{{ r.peringkat }}" data-selisih="{{ r.selisih_rp|stringformat:'f' }}" data-harga="{{ r.harga_rata2|rupiah }}">
+                    <tr data-wilayah="{{ r.nama_wilayah }}" data-provinsi="{{ r.provinsi }}" data-peringkat="{{ r.peringkat }}" data-selisih="{{ r.selisih_rp|stringformat:'f' }}" data-nilai="{{ r.harga_rata2|stringformat:'f' }}" data-harga="{{ r.harga_rata2|rupiah }}">
                         <td>{{ r.nama_wilayah }}</td>
                         <td>{{ r.peringkat }}</td>
                         {% if level == "kabupaten_kota" %}<td>{{ r.provinsi }}</td>{% endif %}

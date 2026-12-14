@@ -466,11 +466,7 @@ Terdapat dua kelompok pengujian:
 
 ### 1. Tes Django
 
-<<<<<<< HEAD
 Menjalankan 68 tes untuk aplikasi backend:
-=======
-Menjalankan 78 tes untuk aplikasi backend:
->>>>>>> 3c19e41ebd3bd35469d1b780d4f9557cb4570298
 
 ```powershell
 cd backend

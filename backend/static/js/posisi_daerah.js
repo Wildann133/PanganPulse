@@ -139,8 +139,56 @@
             .catch(function () { /* kartu lama tetap dipakai */ });
     }
 
+    // Sebaran semua wilayah: sorot daerah terpilih, tandai 20% termahal, klik batang untuk memilih.
+    function gambarSebaran(dk) {
+        var el = document.getElementById("grafik-sebaran");
+        if (!el || !window.Plotly || !rows.length) return;
+        var css = getComputedStyle(document.documentElement);
+        function warna(n) { return css.getPropertyValue(n).trim(); }
+        var urut = rows.slice().sort(function (a, b) { return a.dataset.nilai - b.dataset.nilai; });
+        var y = urut.map(function (r) { return Number(r.dataset.nilai); });
+        var n = y.length, median = (y[Math.floor((n - 1) / 2)] + y[Math.ceil((n - 1) / 2)]) / 2;
+        var mulaiMahal = Math.floor(n * 0.8);
+        function terpilih(r) {
+            if (!dk) return false;
+            if (!perKab()) return r.dataset.wilayah === dk.provinsi;
+            return r.dataset.provinsi === dk.provinsi && r.dataset.wilayah === dk.kabupaten_kota;
+        }
+        var penanda = [];
+        urut.forEach(function (r, i) {
+            if (terpilih(r)) penanda.push({ x: i, y: y[i], text: r.dataset.wilayah + "<br>" + r.dataset.harga,
+                showarrow: true, arrowcolor: warna("--ink2"), ax: 0, ay: -40 });
+        });
+        window.Plotly.react(el, [{
+            type: "bar", x: y.map(function (_, i) { return i; }), y: y,
+            customdata: urut.map(function (r) { return r.dataset.wilayah; }),
+            marker: { color: urut.map(function (r, i) {
+                return terpilih(r) ? warna("--seri") : i >= mulaiMahal ? warna("--naik") : warna("--muted");
+            }), opacity: urut.map(function (r) { return !dk || terpilih(r) ? 1 : 0.45; }) },
+            hovertemplate: "%{customdata}<br>Rp %{y:,.0f}<extra></extra>"
+        }], {
+            paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", separators: ",.", bargap: 0.15,
+            font: { family: "Inter, system-ui, sans-serif", size: 12, color: warna("--ink2") },
+            margin: { t: 30, r: 8, b: 30, l: 62 }, annotations: penanda,
+            xaxis: { showticklabels: false, title: { text: "Termurah ke termahal" } },
+            yaxis: { tickprefix: "Rp ", tickformat: ",.0f", gridcolor: warna("--grid") },
+            shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: median, y1: median,
+                line: { color: warna("--ink2"), width: 1, dash: "dot" } }]
+        }, { responsive: true, displayModeBar: false });
+        if (!el.dataset.klik) {
+            el.dataset.klik = "1";
+            el.on("plotly_click", function (ev) {
+                var nama = ev.points[0].customdata;
+                var r = rows.filter(function (x) { return x.dataset.wilayah === nama; })[0];
+                window.Daerahku.pilih(perKab() ? { provinsi: r.dataset.provinsi, kabupaten_kota: nama }
+                    : { provinsi: nama, kabupaten_kota: "" });
+            });
+        }
+    }
+
     window.Daerahku.pantau(function (dk) {
         urutanMuat++;
+        gambarSebaran(dk);
         box.replaceChildren();
         rows.forEach(function (r) { r.classList.remove("baris-daerahku"); });
         if (!dk) {
