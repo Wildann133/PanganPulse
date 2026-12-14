@@ -25,7 +25,7 @@ PanganPulse merupakan dashboard pemantauan harga pangan di Indonesia yang menyaj
 
 | Fitur | URL | Status | Keterangan |
 |---|---|---|---|
-| Ringkasan Harga (Dashboard) | `/` | Selesai | Menampilkan median atau rata-rata harga setiap komoditas per periode, termasuk perubahan harga serta filter berdasarkan ambang kenaikan dan penurunan. |
+| Ringkasan Harga (Dashboard) | `/` | Selesai | Harga tertinggi dan terendah, kenaikan dan penurunan terbesar, grafik tren dan sebaran antarprovinsi, serta tabel semua komoditas. Filter: wilayah, periode, pembanding, komoditas, penanda perubahan, dan rata-rata atau median. |
 | Perbandingan Wilayah | `/perbandingan-wilayah/` | Selesai | Membandingkan harga antarwilayah melalui selisih harga, peringkat wilayah, dan tingkat disparitas menggunakan Coefficient of Variation (CV). |
 | Analisis Tren Harga | `/price-analysis/` | Selesai | Menampilkan tren harga harian, ringkasan statistik, status tren, serta detail harga pada tanggal tertentu melalui interaksi dengan titik grafik. |
 | Harga wajar dan lonjakan | di `/perbandingan-wilayah/` dan `/` | Selesai | Kartu Daerahku memberi label murah, wajar, atau mahal; Ringkasan Harga memuat wilayah yang melonjak. Perlu `run_pipeline`. |
@@ -436,7 +436,8 @@ Aplikasi menyediakan beberapa endpoint untuk mengambil data yang ditampilkan pad
 
 | Endpoint | Parameter | Keterangan |
 |---|---|---|
-| `GET /api/ringkasan` | `periode`, `pembanding` (YYYY-MM), `ukuran` (`median` / `rata_rata`), `ambang` (5, 10, 15, 20) | Mengambil data ringkasan harga untuk Dashboard. |
+| `GET /api/ringkasan` | `periode`, `pembanding` (YYYY-MM), `ukuran` (`rata_rata` bawaan / `median`), `ambang` (5, 10, 15, 20), `provinsi`, `kabupaten_kota` | Data Dashboard: harga per komoditas, tren bulanan, sebaran provinsi, dan status data. Data daerah selalu memakai rata-rata. |
+| `GET /api/ringkasan/wilayah` | `level`, `periode`, `pembanding`, `ambang`, `arah` (`naik` / `turun` / `semua`), `komoditas`, `provinsi`, `batas` | Wilayah yang harganya berubah antara dua periode (daftar di Dashboard). |
 | `GET /api/daerah` | - | Daftar provinsi dan kabupaten/kota untuk pilihan "Daerahku". |
 | `GET /api/daerah/ringkasan` | `provinsi`, `kabupaten_kota` (opsional), `periode`, `pembanding`, `ambang` | Harga rata-rata bulanan, perubahan, dan lonjakan satu daerah (dari data Perbandingan Wilayah). |
 | `GET /api/cek-harga` | `komoditas`, `wilayah` (`Provinsi` atau `Provinsi\|Kab/Kota`), `periode` (opsional) | Label, kalimat ringkas, dan riwayat satu daerah. |
@@ -466,7 +467,7 @@ Terdapat dua kelompok pengujian:
 
 ### 1. Tes Django
 
-Menjalankan 70 tes untuk aplikasi backend:
+Menjalankan 78 tes untuk aplikasi backend:
 
 ```powershell
 cd backend
