@@ -21,5 +21,4 @@ docker exec panganpulse-mongo mongorestore --archive=/tmp/pp.archive --gzip --ns
 |---|---|---|---|---|
 | | | | | |
 
-`umpan_balik` hanya ada di MongoDB (tidak bisa dibuat ulang dari CSV), jadi wajib ikut dicadangkan.
-Data lainnya bisa dibangun ulang dengan `python etl/run_all.py`.
+Data aplikasi bisa dibangun ulang dengan `python etl/run_all.py`.

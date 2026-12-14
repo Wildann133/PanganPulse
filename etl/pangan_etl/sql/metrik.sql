@@ -14,10 +14,10 @@ prov AS (
     FROM kab GROUP BY komoditas_id, provinsi, periode
 ),
 nasional AS (
-    SELECT komoditas_id, periode, MEDIAN(harga) AS median_nasional FROM prov GROUP BY komoditas_id, periode
+    SELECT komoditas_id, periode, MEDIAN(harga) AS median_nasional, AVG(harga) AS rata_nasional FROM prov GROUP BY komoditas_id, periode
 ),
 gabung AS (
-    SELECT u.*, n.median_nasional, t.idx,
+    SELECT u.*, n.median_nasional, n.rata_nasional, t.idx,
            CASE WHEN u.level = 'kabupaten_kota' THEN p.median_kab ELSE n.median_nasional END AS median_pembanding,
            COUNT(*) FILTER (WHERE u.level = 'kabupaten_kota')
                OVER (PARTITION BY u.komoditas_id, u.periode, u.provinsi) AS n_kabkota
@@ -64,7 +64,8 @@ hitung AS (
 )
 SELECT komoditas_id, wilayah_id, level, periode, n_kabkota,
        ROUND(harga, 2) AS harga, ROUND(median_pembanding, 2) AS median_pembanding,
-       ROUND(median_nasional, 2) AS median_nasional, ROUND(selisih_pct, 2) AS selisih_pct,
+       ROUND(median_nasional, 2) AS median_nasional,
+       ROUND(rata_nasional, 2) AS rata_nasional, ROUND(selisih_pct, 2) AS selisih_pct,
        ROUND(perubahan_pct, 2) AS perubahan_pct, ROUND(rata3, 2) AS rata3,
        ROUND(persentil * 100, 1) AS persentil, peringkat, total_wilayah, bulan_naik, bulan_turun,
        CASE WHEN selisih_pct >  {mahal} THEN 'mahal'
