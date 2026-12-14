@@ -17,3 +17,6 @@ etl/data/processed/*
 
 # Node (hanya untuk membangun tailwind.css)
 node_modules/
+
+# Metadata dan log Airflow lokal
+docker/airflow-state/
