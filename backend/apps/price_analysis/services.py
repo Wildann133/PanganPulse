@@ -72,20 +72,21 @@ def get_filter_options() -> dict:
         provinsi_list = sorted([p for p in db.harga_pangan.distinct("provinsi") if p])
         wilayah_docs = []
 
-    periode_list = sorted([p for p in db.harga_pangan.distinct("periode") if p])
-
-    bounds = list(db.harga_pangan.aggregate([
-        {
-            "$group": {
-                "_id": None,
-                "min_date": {"$min": "$tanggal"},
-                "max_date": {"$max": "$tanggal"},
-            }
-        }
-    ]))
-
-    min_date = _format_date(bounds[0]["min_date"]) if bounds and bounds[0].get("min_date") else "2025-01-01"
-    max_date = _format_date(bounds[0]["max_date"]) if bounds and bounds[0].get("max_date") else "2026-12-31"
+    periods = list(db.periode.find(
+        {}, {"_id": 0, "periode": 1, "tanggal_awal": 1, "tanggal_akhir": 1}
+    ).sort("periode", 1))
+    if periods:
+        periode_list = [p["periode"] for p in periods]
+        min_date = _format_date(periods[0]["tanggal_awal"])
+        max_date = _format_date(periods[-1]["tanggal_akhir"])
+    else:
+        # Database lama dapat berisi harga harian sebelum ringkasan dibuat.
+        periode_list = sorted([p for p in db.harga_pangan.distinct("periode") if p])
+        bounds = next(db.harga_pangan.aggregate([{"$group": {
+            "_id": None, "min_date": {"$min": "$tanggal"}, "max_date": {"$max": "$tanggal"}
+        }}]), {})
+        min_date = _format_date(bounds["min_date"]) if bounds.get("min_date") else "2025-01-01"
+        max_date = _format_date(bounds["max_date"]) if bounds.get("max_date") else "2026-12-31"
 
     return {
         "komoditas": komoditas_list,

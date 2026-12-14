@@ -279,13 +279,19 @@ Beberapa layanan yang dijalankan melalui Docker juga menyediakan antarmuka untuk
 
 ### Menjalankan Airflow (Opsional)
 
-Airflow digunakan untuk menjalankan pipeline ETL secara terjadwal. Untuk menjalankannya, gunakan perintah berikut:
+Untuk mencatat pembaruan seluruh fitur di Airflow, jalankan layanan dari root proyek.
 
 ```powershell
-docker compose --env-file .env -f docker/docker-compose.yml up -d --build airflow
+docker compose -f docker/docker-compose.yml up -d --build airflow
 ```
 
 Pada proses build pertama, Docker membutuhkan waktu beberapa menit untuk menyiapkan image dan menjalankan layanan Airflow.
+
+1. Siapkan file mentah di `etl/data/dataset/`. Data November dan Desember 2026 masuk ke `data-2026.csv`.
+2. Buka Airflow di http://127.0.0.1:8080, aktifkan DAG `panganpulse_full_refresh`, lalu klik **Trigger DAG**.
+3. Pantau status dan log tiap tahap di tab **Grid**. DAG mengarsipkan RAW di MinIO, menjalankan sel normalisasi yang ditandai pada notebook, mengisi MongoDB, membangun data Harga Wajar dan Peringatan Lonjakan, dan menerbitkan ulang JSON klaster. Setelah semua task sukses, muat ulang web.
+
+Riwayat dan log disimpan di `docker/airflow-state/` sehingga tetap tersedia saat container dibuat ulang. Gunakan DAG penuh tanpa menjalankan `etl/run_all.py` atau DAG Perbandingan Wilayah secara bersamaan karena ketiganya memakai data lokal yang sama.
 
 ### Menghentikan Layanan
 
@@ -368,7 +374,7 @@ Tersedia juga beberapa parameter tambahan:
 - `--skip-minio`: Melewati proses pengarsipan dataset ke MinIO.
 - `--skip-load`: Melewati proses pemuatan data ke MongoDB.
 
-**Catatan:** Skrip di `etl/mongo/` digunakan untuk menyiapkan data Dashboard dan Analisis Tren Harga. Proses tersebut belum menjadi bagian dari DAG Airflow sehingga masih perlu dijalankan secara manual.
+**Catatan:** DAG `panganpulse_full_refresh` menjalankan skrip di `etl/mongo/` untuk menyiapkan Dashboard dan Analisis Tren Harga.
 
 ## Peta Klaster Harga
 
@@ -540,7 +546,7 @@ Beberapa kendala yang mungkin ditemukan saat menjalankan proyek beserta langkah 
 Beberapa bagian proyek masih memiliki keterbatasan yang dapat dikembangkan lebih lanjut:
 
 - **Peta Klaster Harga:** Data klaster bersifat statis (`monthly.json`) sehingga tidak otomatis diperbarui ketika data di MongoDB berubah; jalankan ulang `etl/regional_clustering_monthly.py` (atau `etl/run_all.py`). Hanya 13 komoditas yang tersedia sepanjang 2025 sampai 2026 yang disertakan, dan klaster dibentuk dari satu indikator (indeks harga relatif).
-- **Integrasi Airflow:** DAG Airflow baru mencakup pipeline Regional Comparison. Proses pengolahan data untuk Dashboard dan Analisis Tren Harga melalui skrip `etl/mongo/`, serta pembuatan data klaster, masih dijalankan secara manual, tetapi seluruhnya dapat dijalankan sekaligus lewat `python etl/run_all.py`.
+- **Integrasi Airflow:** DAG `panganpulse_full_refresh` dipicu manual setelah data mentah diperbarui. DAG `panganpulse_regional_comparison` hanya memproses Perbandingan Wilayah.
 - **Deployment Django:** Aplikasi Django belum dimasukkan sebagai layanan dalam `docker-compose.yml`, sehingga web masih dijalankan melalui development server menggunakan `runserver`.
 - **Versi Image MinIO:** Image MinIO masih menggunakan tag `latest`. Penggunaan versi spesifik disarankan agar versi layanan lebih konsisten.
 - **Ukuran Repository:** Dataset mentah (sekitar 58 MB) disimpan langsung di Git. Hasil olahan di `etl/data/processed/` kini diabaikan lewat `.gitignore`, tetapi riwayat commit lama masih menyimpan file olahan sehingga `git clone` tetap cukup berat.
