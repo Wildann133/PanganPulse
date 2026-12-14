@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import mongomock
 from django.core.cache import cache
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase
 from django.urls import reverse
 
 from . import services
@@ -48,8 +48,8 @@ class ServicesTests(Dasar):
     def test_kalimat_awam_dan_bulan_awal_adalah_bulan_lengkap(self):
         data = self.cek().json()
         self.assertEqual(data["periode"], "2026-10")
-        self.assertEqual(data["kalimat"], "Harga Cabai Rawit di Kota Bogor Rp78.400: 12% di atas harga tengah "
-                         "Jawa Barat, lebih mahal daripada 80% kabupaten/kota lain, naik 3 bulan berturut-turut.")
+        self.assertEqual(data["kalimat"], "Harga Cabai Rawit di Kota Bogor Rp78.400, 12% di atas median "
+                         "Jawa Barat, termasuk 20% termahal nasional, naik 3 bulan berturut-turut.")
         self.assertEqual(len(data["riwayat"]), 1)   # bulan sesudah periode tidak ikut
         self.assertTrue(data["cakupan_tipis"])
 
@@ -93,17 +93,3 @@ class ApiDanHalamanTests(Dasar):
     def test_menyatu_di_halaman_lama(self):
         self.assertContains(self.client.get(reverse("dashboard:home")), 'id="wilayah-daftar"')
         self.assertEqual(self.client.get("/peringatan/").status_code, 404)
-
-    def test_umpan_balik(self):
-        url = reverse("cek_harga:umpan_balik")
-        r = self.client.post(url, {"membantu": "ya", "komentar": "x" * 900})
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(len(self.db.umpan_balik.find_one()["komentar"]), 300)
-        self.assertEqual(self.client.post(url, {"membantu": "?"}).status_code, 400)
-
-    @override_settings(MIDDLEWARE=["django.middleware.csrf.CsrfViewMiddleware"])
-    def test_umpan_balik_butuh_token_csrf(self):
-        client = self.client_class(enforce_csrf_checks=True)
-        with self.assertLogs("django.security.csrf", "WARNING"):
-            r = client.post(reverse("cek_harga:umpan_balik"), {"membantu": "ya"})
-        self.assertEqual(r.status_code, 403)

@@ -63,6 +63,12 @@
 
     {% include "partials/daerahku.html" with isi="daerah-posisi" %}
 
+    <section class="card" aria-labelledby="h-sebaran">
+        <h2 id="h-sebaran" class="t-card-title">Posisi di antara seluruh {% if level == "kabupaten_kota" %}kabupaten/kota{% else %}provinsi{% endif %}</h2>
+        <p class="text-sm t-ink2">Merah: 20% termahal. Garis titik-titik: median. Klik batang untuk memilih daerah.{% if level != "kabupaten_kota" %} Untuk posisi kota, ganti tingkat wilayah ke kabupaten/kota.{% endif %}</p>
+        <div id="grafik-sebaran" class="mt-3" style="height:18rem" role="img" aria-label="Grafik batang harga semua wilayah; rinciannya ada di tabel peringkat"></div>
+    </section>
+
     {% if summary %}
     <!-- KARTU RINGKASAN -->
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Angka ringkas">
@@ -119,7 +125,7 @@
                 </thead>
                 <tbody>
                 {% for r in ranking %}
-                    <tr data-wilayah="{{ r.nama_wilayah }}" data-provinsi="{{ r.provinsi }}" data-peringkat="{{ r.peringkat }}" data-selisih="{{ r.selisih_rp|stringformat:'f' }}" data-harga="{{ r.harga_rata2|rupiah }}">
+                    <tr data-wilayah="{{ r.nama_wilayah }}" data-provinsi="{{ r.provinsi }}" data-peringkat="{{ r.peringkat }}" data-selisih="{{ r.selisih_rp|stringformat:'f' }}" data-nilai="{{ r.harga_rata2|stringformat:'f' }}" data-harga="{{ r.harga_rata2|rupiah }}">
                         <td>{{ r.nama_wilayah }}</td>
                         <td>{{ r.peringkat }}</td>
                         {% if level == "kabupaten_kota" %}<td>{{ r.provinsi }}</td>{% endif %}
@@ -158,18 +164,6 @@
 <div id="pilihan" data-level="{{ level }}" data-komoditas="{{ komoditas }}" data-nama="{{ komoditas|nama_komoditas }}" data-periode="{{ periode }}"
      data-api="{% url 'cek_harga:api_cek_harga' %}"
      data-peta="{% url 'regional_clustering:index' %}" data-tren="{% url 'price_analysis:index' %}" hidden></div>
-<template id="umpan-balik">
-    <form method="post" action="{% url 'cek_harga:umpan_balik' %}" class="flex flex-wrap items-center gap-2 mt-3">
-        {% csrf_token %}
-        <input type="hidden" name="komoditas"><input type="hidden" name="wilayah"><input type="hidden" name="periode">
-        <input type="hidden" name="level" value="{{ level }}">
-        <span class="text-sm t-ink2">Membantu?</span>
-        <input class="control" name="komentar" maxlength="300" placeholder="Saran (tanpa data pribadi)" aria-label="Saran">
-        <button class="btn" name="membantu" value="ya">Ya</button>
-        <button class="btn" name="membantu" value="tidak">Belum</button>
-    </form>
-</template>
-{% if request.GET.terima_kasih %}<p class="note mx-auto max-w-6xl mb-5" role="status">Terima kasih, masukanmu sudah tersimpan.</p>{% endif %}
 <script src="{% static 'js/posisi_daerah.js' %}"></script>
 {{ chart_ranking|json_script:"data-ranking" }}
 {{ chart_cv|json_script:"data-cv" }}

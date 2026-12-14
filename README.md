@@ -133,7 +133,6 @@ Data aplikasi disimpan dalam database `panganpulse`, dengan koleksi sebagai beri
 - `regional_comparison_prices`
 - `regional_comparison_summary`
 - `gold_harga`
-- `umpan_balik`
 
 **Catatan:** Aplikasi `regional_clustering` di Django hanya menyajikan halaman peta. Datanya berupa berkas statis di `backend/static/regional_clustering/`, bukan koleksi MongoDB.
 
@@ -467,7 +466,7 @@ Terdapat dua kelompok pengujian:
 
 ### 1. Tes Django
 
-Menjalankan 78 tes untuk aplikasi backend:
+Menjalankan 68 tes untuk aplikasi backend:
 
 ```powershell
 cd backend

@@ -62,6 +62,5 @@ dengan dua koleksi Perbandingan Wilayah.
 | Kemudahan pakai | SUS ≥ 68 dan waktu tugas turun dibanding baseline (belum diukur) |
 | Kesegaran | DAG Airflow mingguan; bulan data dan sumber tampil di halaman |
 | Mutu | Aturan wajib di `quality.py`; gagal = data lama tetap dipakai |
-| Umpan balik | Formulir di kartu Daerahku → koleksi `umpan_balik` (tanpa data pribadi) |
 | Regresi | Tes Django dan ETL di CI |
 | Pemulihan | Lihat [operasional](operasional.md) |

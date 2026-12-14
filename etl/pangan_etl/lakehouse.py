@@ -74,7 +74,7 @@ def build_documents(con, version):
 
     checks, alerts = {}, {}
     history_keys = (
-        "periode", "harga", "median_pembanding", "median_nasional", "selisih_pct", "perubahan_pct",
+        "periode", "harga", "median_pembanding", "median_nasional", "rata_nasional", "selisih_pct", "perubahan_pct",
         "rata3", "persentil", "peringkat", "total_wilayah", "bulan_naik", "bulan_turun",
         "n_kabkota", "label", "naik_tajam",
     )

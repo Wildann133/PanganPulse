@@ -5,6 +5,7 @@ jadi begitu gold baru dipublish, cache lama otomatis tidak terpakai.
 """
 import hashlib
 import logging
+import math
 
 from django.core.cache import cache
 
@@ -104,14 +105,16 @@ def susun_kalimat(komoditas, provinsi, kab, data):
     pembanding = provinsi if kab else "nasional"
     selisih = data["selisih_pct"]
     if abs(selisih) < 0.05:
-        bagian = [f"sama dengan harga tengah {pembanding}"]
+        bagian = [f"sama dengan median {pembanding}"]
     else:
         arah = "di atas" if selisih > 0 else "di bawah"
-        bagian = [f"{persen(selisih)} {arah} harga tengah {pembanding}"]
+        bagian = [f"{persen(selisih)} {arah} median {pembanding}"]
 
-    jenis = "kabupaten/kota" if kab else "provinsi"
     if data["total_wilayah"] > 1:
-        bagian.append(f"lebih mahal daripada {round(data['persentil'])}% {jenis} lain")
+        # persentil dihitung terhadap seluruh wilayah setingkat se-Indonesia
+        mahal = data["persentil"] >= 50
+        porsi = max(1, math.ceil(100 - data["persentil"] if mahal else data["persentil"]))
+        bagian.append(f"termasuk {porsi}% {'termahal' if mahal else 'termurah'} nasional")
     if data["bulan_naik"] >= 2:
         bagian.append(f"naik {data['bulan_naik']} bulan berturut-turut")
     elif data["bulan_turun"] >= 2:
@@ -119,7 +122,7 @@ def susun_kalimat(komoditas, provinsi, kab, data):
     elif data["perubahan_pct"] is not None and abs(data["perubahan_pct"]) >= 0.05:
         kata = "naik" if data["perubahan_pct"] > 0 else "turun"
         bagian.append(f"{kata} {persen(data['perubahan_pct'])} dari bulan sebelumnya")
-    return f"Harga {nama_komoditas(komoditas)} di {tempat} {rupiah(data['harga'])}: {', '.join(bagian)}."
+    return f"Harga {nama_komoditas(komoditas)} di {tempat} {rupiah(data['harga'])}, {', '.join(bagian)}."
 
 
 def cek_harga(db, komoditas, wilayah, periode=None):
