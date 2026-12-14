@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load regional_filters %}
+{% load regional_filters static %}
 
 {% block title %}PanganPulse · Perbandingan Harga Antarwilayah{% endblock %}
 
@@ -14,7 +14,7 @@
         <h1 class="t-h1">Perbandingan harga antarwilayah</h1>
         <p class="text-sm t-ink2">
             Harga rata-rata bulanan satu komoditas di seluruh wilayah: selisih harga, peringkat,
-            dan tingkat disparitas (Coefficient of Variation).
+            dan seberapa jauh kesenjangan harga antarwilayah.
         </p>
     </header>
 
@@ -61,6 +61,8 @@
         </div>
     {% endif %}
 
+    {% include "partials/daerahku.html" with isi="daerah-posisi" %}
+
     {% if summary %}
     <!-- KARTU RINGKASAN -->
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Angka ringkas">
@@ -80,15 +82,15 @@
             <p class="text-sm t-ink2">{{ summary.disparitas_persen|persen }} di atas harga termurah</p>
         </div>
         <div class="card">
-            <p class="label">Coefficient of Variation (CV)</p>
-            <p class="t-kpi num">{{ summary.cv_persen|persen }}</p>
-            <p class="text-sm t-ink2">Disparitas <strong>{{ summary.kategori_disparitas|default:"-" }}</strong>
+            <p class="label">Kesenjangan harga</p>
+            <p class="t-kpi">{{ summary.kategori_disparitas|default:"-" }}</p>
+            <p class="text-sm t-ink2">CV {{ summary.cv_persen|persen }}
                 &middot; rata-rata {{ summary.harga_rata2|rupiah }} ({{ summary.n_wilayah }} wilayah)</p>
         </div>
     </section>
     <p class="text-xs t-muted">
-        CV = simpangan baku harga antarwilayah &divide; rata-rata &times; 100%. Makin besar CV, makin timpang harga antarwilayah.
-        Kategori: Rendah &lt; 15%, Sedang 15&ndash;30%, Tinggi &ge; 30%. Merah = di atas rata-rata, biru = di bawah.
+        Kesenjangan diukur dengan CV (Coefficient of Variation): simpangan baku harga antarwilayah &divide; rata-rata &times; 100%.
+        Makin besar, makin berbeda harga antarwilayah. Rendah &lt; 15%, Sedang 15&ndash;30%, Tinggi &ge; 30%. Merah = di atas rata-rata, biru = di bawah.
     </p>
 
     <!-- GRAFIK PERINGKAT -->
@@ -100,7 +102,7 @@
     </section>
 
     <!-- TABEL PERINGKAT -->
-    <details class="card" open>
+    <details class="card" id="peringkat" open>
         <summary class="cursor-pointer t-card-title">Peringkat wilayah (1 = paling mahal)</summary>
         <div class="overflow-x-auto mt-3" style="max-height:32rem">
             <table class="lengkap num">
@@ -117,7 +119,7 @@
                 </thead>
                 <tbody>
                 {% for r in ranking %}
-                    <tr>
+                    <tr data-wilayah="{{ r.nama_wilayah }}" data-provinsi="{{ r.provinsi }}" data-peringkat="{{ r.peringkat }}" data-selisih="{{ r.selisih_rp|stringformat:'f' }}" data-harga="{{ r.harga_rata2|rupiah }}">
                         <td>{{ r.nama_wilayah }}</td>
                         <td>{{ r.peringkat }}</td>
                         {% if level == "kabupaten_kota" %}<td>{{ r.provinsi }}</td>{% endif %}
@@ -141,7 +143,7 @@
     <section class="card" aria-labelledby="h-cv">
         <h2 id="h-cv" class="t-card-title">Komoditas dengan harga paling timpang antar {{ level_label|lower }} ({{ periode }})</h2>
         <div id="chart-cv" class="mt-2" style="height:28rem" role="img"
-             aria-label="Diagram batang Coefficient of Variation per komoditas"></div>
+             aria-label="Diagram batang tingkat kesenjangan harga (CV) per komoditas"></div>
     </section>
 
     <footer class="text-xs t-muted">
@@ -153,6 +155,9 @@
 </main>
 
 {% if not error %}
+<div id="pilihan" data-level="{{ level }}" data-komoditas="{{ komoditas }}" data-periode="{{ periode }}"
+     data-peta="{% url 'regional_clustering:index' %}" data-tren="{% url 'price_analysis:index' %}" hidden></div>
+<script src="{% static 'js/posisi_daerah.js' %}"></script>
 {{ chart_ranking|json_script:"data-ranking" }}
 {{ chart_cv|json_script:"data-cv" }}
 <script>
@@ -204,7 +209,7 @@
       hovertemplate: "%{y}<br>CV %{x:.2f}%<extra></extra>"
     }], base({
       margin: { t: 10, r: 10, b: 40, l: 230 },
-      xaxis: { title: { text: "Coefficient of Variation (%)" } }
+      xaxis: { title: { text: "Tingkat kesenjangan (CV, %)" } }
     }), cfg);
   }
 })();

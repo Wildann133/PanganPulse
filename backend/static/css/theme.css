@@ -107,3 +107,6 @@ a.kembali:hover { text-decoration: underline; }
 .pp-nav ul a { color: var(--ink2); text-decoration: none; font-weight: 500; padding: 4px 0; border-bottom: 2px solid transparent; }
 .pp-nav ul a:hover { color: var(--primary-ink); border-bottom-color: var(--accent); }
 .pp-nav ul a[aria-current="page"] { color: var(--primary-ink); font-weight: 600; border-bottom-color: var(--primary-ink); }
+
+/* Baris wilayah milik pengguna ("Daerahku") pada tabel peringkat */
+table.lengkap tbody tr.baris-daerahku { background: var(--note-bg); font-weight: 600; box-shadow: inset 3px 0 0 var(--primary-ink); }

@@ -160,6 +160,22 @@
         el.end.disabled = pakaiPeriode;
     });
 
+    // Tautan dari halaman lain: ?komoditas=...&provinsi=...&kabupaten_kota=...
+    // Hanya nilai yang ada di daftar pilihan yang diterima.
+    function pilih(select, nilai) {
+        var cocok = [].find.call(select.options, function (o) {
+            return o.value && o.value.toLowerCase() === String(nilai || "").toLowerCase();
+        });
+        if (cocok) { select.value = cocok.value; }
+        return !!cocok;
+    }
+    var query = new URLSearchParams(location.search);
+    var adaKomoditas = pilih(el.komoditas, query.get("komoditas"));
+    if (pilih(el.provinsi, query.get("provinsi"))) {
+        fillSelect(el.kabupaten, kabupatenUntuk(el.provinsi.value), "Pilih kabupaten/kota");
+    }
+    var adaWilayah = pilih(el.kabupaten, query.get("kabupaten_kota"));
+
     if (!(opts.komoditas || []).length) {
         showStatus("Data harga belum tersedia di MongoDB. Jalankan pipeline ETL terlebih dahulu.", true);
         el.submit.disabled = true;
@@ -355,6 +371,8 @@
             el.detailBody.appendChild(table(d.anomali));
         }
     }
+    // Dijalankan terakhir, setelah semua pendengar terpasang.
+    if (adaKomoditas && adaWilayah) { el.form.requestSubmit(); }
 })();
 </script>
 {% endblock %}

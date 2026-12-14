@@ -129,3 +129,23 @@ class TemaBersamaTest(TestCase):
     def test_dashboard_tidak_lagi_punya_style_inline(self):
         resp = self.client.get(reverse("dashboard:home"))
         self.assertNotContains(resp, "<style>")
+
+
+class DaerahkuDanKesenjanganTest(TestCase):
+    url = reverse("regional_comparison:index")
+
+    def ambil(self):
+        with patch("apps.regional_comparison.services.get_db", return_value=seeded_db()):
+            return self.client.get(self.url)
+
+    def test_label_kesenjangan_menggantikan_judul_cv(self):
+        resp = self.ambil()
+        self.assertContains(resp, "Kesenjangan harga")
+        self.assertNotContains(resp, '<p class="label">Coefficient of Variation (CV)</p>')
+        self.assertContains(resp, "CV 10,88%")
+
+    def test_baris_membawa_data_untuk_sorotan(self):
+        resp = self.ambil()
+        self.assertContains(resp, 'data-wilayah="Aceh"')
+        self.assertContains(resp, 'data-selisih="1000.000000"')
+        self.assertContains(resp, "js/posisi_daerah.js")
