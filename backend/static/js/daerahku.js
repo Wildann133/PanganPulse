@@ -25,6 +25,7 @@
 
     window.Daerahku = {
         ambil: function () { return pilihan; },
+        pilih: simpan,
         pantau: function (f) { pendengar.push(f); f(pilihan); }
     };
 
@@ -50,6 +51,7 @@
             }
             isi(selProv, Object.keys(daerah), "Pilih provinsi");
             tampil();
+            pendengar.push(function () { tampil(); });
             kotak.hidden = false;
             selProv.addEventListener("change", function () {
                 simpan(selProv.value ? { provinsi: selProv.value, kabupaten_kota: "" } : null);
