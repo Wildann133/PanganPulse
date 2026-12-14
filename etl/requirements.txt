@@ -6,3 +6,5 @@ mongomock
 minio
 pytest
 scikit-learn
+duckdb
+pyarrow

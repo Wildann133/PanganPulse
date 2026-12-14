@@ -1,0 +1,13 @@
+{% load static %}
+{# Pemilih "Daerahku": dipilih sekali, diingat di peramban ini saja (localStorage), tanpa akun. #}
+<section id="daerahku" class="card" aria-labelledby="h-daerahku" data-api="{% url 'dashboard:api_daerah' %}" hidden>
+    <h2 id="h-daerahku" class="t-card-title">Daerahku</h2>
+    <div class="grid sm:grid-cols-3 gap-3 mt-2">
+        <div class="field"><label for="dk-provinsi">Provinsi</label><select id="dk-provinsi" class="control"></select></div>
+        <div class="field"><label for="dk-kabupaten">Kabupaten/Kota (opsional)</label><select id="dk-kabupaten" class="control"></select></div>
+        <div class="field justify-end"><button type="button" id="dk-hapus" class="btn">Hapus pilihan</button></div>
+    </div>
+    <p class="text-xs t-muted mt-2">Pilihan hanya disimpan di peramban ini.</p>
+    {% if isi %}<div id="{{ isi }}" class="mt-3" aria-live="polite"></div>{% endif %}
+</section>
+<script src="{% static 'js/daerahku.js' %}"></script>
