@@ -8,6 +8,7 @@
     var API = document.currentScript.dataset.api;
     var COMPARE = document.currentScript.dataset.compare || ""; // halaman Perbandingan Wilayah (opsional)
     var API_DAERAH = document.currentScript.dataset.daerah;
+    var API_PERINGATAN = document.currentScript.dataset.peringatan;
     var BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     var FONT = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
     var ARAH = ["semua", "naik", "turun", "tetap"];
@@ -137,6 +138,7 @@
     function tampilkan(d) {
         renderKabar(d);
         muatDaerah();
+        muatWilayah();
         isiPeriode(d);
         isiPembanding(d);
         isiAmbang(d);
@@ -343,6 +345,43 @@
         box.appendChild(el("p", catatan, "text-xs t-muted mt-3"));
     }
 
+    // ---------- lonjakan per wilayah (mengikuti periode dan ambang di filter) ----------
+    var AWAL_BARIS = 8, reqWilayah = 0;
+    function muatWilayah(semua) {
+        var d = state.data, id = ++reqWilayah;
+        if (!d) return;
+        var level = $("tingkat-wilayah").value, dk = window.Daerahku.ambil();
+        var provinsi = level === "kabupaten_kota" && dk ? dk.provinsi : "";
+        var q = new URLSearchParams({ level: level, periode: d.periode, ambang: d.ambang_lonjakan, provinsi: provinsi });
+        var ket = $("wilayah-ket"), ul = $("wilayah-daftar"), tombol = $("wilayah-semua");
+        fetch(API_PERINGATAN + "?" + q.toString())
+            .then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) throw new Error(body.error || "Gagal memuat.");
+                    return body;
+                });
+            })
+            .then(function (body) {
+                if (id !== reqWilayah) return;
+                ket.textContent = (provinsi ? "Di " + provinsi + ": " : "") + body.jumlah + " kenaikan " + body.ambang +
+                    "% atau lebih dari bulan sebelumnya, " + labelPeriode(body.periode) + (body.lengkap ? "." : " (belum lengkap).");
+                ul.replaceChildren();
+                body.items.slice(0, semua ? body.items.length : AWAL_BARIS).forEach(function (k) {
+                    var li = document.createElement("li");
+                    var a = el("a", k.nama + " · " + k.nama_wilayah, "kembali");
+                    a.href = COMPARE + "?" + new URLSearchParams({ komoditas: k.komoditas_tautan, periode: body.periode, level: level }).toString();
+                    li.appendChild(a);
+                    li.appendChild(el("span", rupiah(k.harga) + " (" + persen(k.perubahan_pct) + ")", "num"));
+                    ul.appendChild(li);
+                });
+                tombol.hidden = semua || body.items.length <= AWAL_BARIS;
+            })
+            .catch(function (err) {
+                if (id !== reqWilayah) return;
+                ket.textContent = err.message; ul.replaceChildren(); tombol.hidden = true;
+            });
+    }
+
     // ---------- panel Daerahku ----------
     function muatDaerah() {
         var box = $("daerah-isi"), dk = window.Daerahku.ambil(), d = state.data;
@@ -513,5 +552,8 @@
     // Buka "Opsi lanjutan" bila tautan yang dibagikan memakai salah satunya.
     $("opsi-lanjutan").open = !!(state.pembandingPilihan || state.ambang || state.ukuran !== BAWAAN.ukuran || state.urut !== BAWAAN.urut);
     window.Daerahku.pantau(muatDaerah);
+    window.Daerahku.pantau(function () { muatWilayah(); });
+    $("tingkat-wilayah").addEventListener("change", function () { muatWilayah(); });
+    $("wilayah-semua").addEventListener("click", function () { muatWilayah(true); });
     muat();
 })();

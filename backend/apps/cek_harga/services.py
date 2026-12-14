@@ -13,6 +13,9 @@ from utils.nama import nama_daerah, nama_komoditas
 KOLEKSI = "gold_harga"
 TTL_DOKUMEN = 60 * 60
 TTL_META = 30
+BATAS_BARIS = 100
+# nama 2025 yang disatukan di gold (sama dengan EXTRA_ALIASES pada peta klaster)
+NAMA_2025 = {"IKAN KEMBUNG": "IKAN KEMBUNG/IKAN GEMBUNG/ IKAN BANYAR/IKAN GEMBOLO/ IKAN ASO-ASO"}
 BATAS_CAKUPAN_TIPIS = 5     # provinsi dengan kab/kota melapor lebih sedikit dari ini diberi catatan
 AMBANG_PILIHAN = (5.0, 10.0, 15.0, 20.0)
 BULAN = ("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
@@ -119,30 +122,9 @@ def susun_kalimat(komoditas, provinsi, kab, data):
     return f"Harga {nama_komoditas(komoditas)} di {tempat} {rupiah(data['harga'])}: {', '.join(bagian)}."
 
 
-def titik_grafik(riwayat, lebar=600, tinggi=160, tepi=8):
-    """Koordinat garis SVG (harga daerah dan harga tengah pembanding), dirender di server."""
-    nilai = [r[k] for r in riwayat for k in ("harga", "median_pembanding")]
-    bawah, atas = min(nilai), max(nilai)
-    rentang = (atas - bawah) or 1
-    # sumbu x mengikuti kalender, supaya bulan yang hilang terlihat sebagai jarak
-    urutan = [int(r["periode"][:4]) * 12 + int(r["periode"][5:]) for r in riwayat]
-    lebar_bulan = (urutan[-1] - urutan[0]) or 1
-
-    def garis(kolom):
-        titik = []
-        for r, u in zip(riwayat, urutan):
-            x = tepi + (u - urutan[0]) / lebar_bulan * (lebar - 2 * tepi)
-            y = tinggi - tepi - (r[kolom] - bawah) / rentang * (tinggi - 2 * tepi)
-            titik.append(f"{x:.1f},{y:.1f}")
-        return " ".join(titik)
-
-    return {"lebar": lebar, "tinggi": tinggi, "harga": garis("harga"), "pembanding": garis("median_pembanding"),
-            "terendah": rupiah(bawah), "tertinggi": rupiah(atas),
-            "awal": nama_periode(riwayat[0]["periode"]), "akhir": nama_periode(riwayat[-1]["periode"])}
-
-
 def cek_harga(db, komoditas, wilayah, periode=None):
     meta = ambil_meta(db)
+    komoditas = {v: k for k, v in NAMA_2025.items()}.get(komoditas, komoditas)
     if komoditas not in meta["komoditas"]:
         raise ParameterTidakValid("Komoditas yang dipilih tidak tersedia.")
     provinsi, kab = pecah_wilayah(meta, wilayah)
@@ -189,24 +171,11 @@ def peringatan(db, level, periode=None, ambang=None, provinsi=""):
     dokumen = _dokumen(db, meta, f"lonjakan|{level}|{info['periode']}") or {"items": []}
     items = [i for i in dokumen["items"]
              if i["perubahan_pct"] >= ambang and (not provinsi or i["provinsi"] == provinsi)]
-    return {"periode": info["periode"], "lengkap": info["lengkap"], "ambang": ambang, "items": items}
+    baris = [{**i, "nama": nama_komoditas(i["komoditas"]), "nama_wilayah": nama_daerah(i["wilayah"]),
+              # nama yang dipakai Perbandingan Wilayah pada periode itu
+              "komoditas_tautan": NAMA_2025.get(i["komoditas"], i["komoditas"])
+              if info["periode"] < "2026" else i["komoditas"]} for i in items[:BATAS_BARIS]]
+    return {"periode": info["periode"], "lengkap": info["lengkap"], "ambang": ambang,
+            "jumlah": len(items), "items": baris}
 
 
-def peringkat(db, komoditas, periode=None, jumlah=5):
-    meta = ambil_meta(db)
-    if komoditas not in meta["komoditas"]:
-        raise ParameterTidakValid("Komoditas yang dipilih tidak tersedia.")
-    info = info_periode(meta, periode)
-    dokumen = _dokumen(db, meta, f"peringkat|{komoditas}|{info['periode']}")
-    if not dokumen:
-        return {"termahal": [], "termurah": [], "median_nasional": None}
-    items = dokumen["items"]
-    return {"termahal": items[:jumlah], "termurah": items[::-1][:jumlah],
-            "median_nasional": dokumen["median_nasional"]}
-
-
-def komoditas_periode(db, periode):
-    """Komoditas yang punya data pada bulan itu (nama 2025 dan 2026 bisa berbeda)."""
-    meta = ambil_meta(db)
-    ada = [k for k in meta["komoditas"] if _dokumen(db, meta, f"peringkat|{k}|{periode}")]
-    return ada or meta["komoditas"]

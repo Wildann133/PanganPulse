@@ -6,7 +6,7 @@
 **Tugas:** *"Cari harga cabai rawit di kotamu bulan lalu, lalu nilai apakah harganya wajar."*
 
 1. Putaran baseline: responden memakai sumber yang sudah ada (berkas data.go.id atau PIHPS).
-2. Putaran PanganPulse: mulai dari beranda.
+2. Putaran PanganPulse: mulai dari beranda (jalurnya: Perbandingan Wilayah, pilih Daerahku dan komoditas).
 3. Catat detik sampai responden menyatakan jawabannya (batas 5 menit) dan apakah jawabannya benar.
 4. Separuh responden memulai dari PanganPulse, separuh dari baseline, untuk mengurangi efek belajar.
 

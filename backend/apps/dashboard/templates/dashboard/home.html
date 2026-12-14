@@ -17,8 +17,6 @@
         </div>
     </header>
 
-    <p class="note">Harga di daerahmu wajar atau tidak? <a class="kembali" href="{% url 'cek_harga:index' %}">Cek harga wajar &rarr;</a></p>
-
     <section class="card" aria-labelledby="h-kalimat">
         <h2 id="h-kalimat" class="label">Kabar harga</h2>
         <div aria-live="polite">
@@ -124,6 +122,19 @@
         </section>
     </div>
 
+    <section class="card" aria-labelledby="h-wilayah">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="h-wilayah" class="t-card-title">Wilayah yang harganya melonjak</h2>
+            <select id="tingkat-wilayah" class="control" aria-label="Tingkat wilayah">
+                <option value="provinsi">Antarprovinsi</option>
+                <option value="kabupaten_kota">Kabupaten/kota</option>
+            </select>
+        </div>
+        <p id="wilayah-ket" class="text-sm t-ink2" role="status">Memuat…</p>
+        <ul id="wilayah-daftar" class="rank mt-1"></ul>
+        <button type="button" id="wilayah-semua" class="btn mt-2" hidden>Tampilkan lebih banyak</button>
+    </section>
+
     <details class="card" open>
         <summary class="cursor-pointer t-card-title">Tabel data komoditas</summary>
         <div class="overflow-x-auto mt-3">
@@ -140,5 +151,5 @@
     </footer>
 </main>
 
-<script src="{% static 'js/dashboard.js' %}" data-api="{% url 'dashboard:api_ringkasan' %}" data-compare="{% url 'regional_comparison:index' %}" data-daerah="{% url 'dashboard:api_ringkasan_daerah' %}"></script>
+<script src="{% static 'js/dashboard.js' %}" data-api="{% url 'dashboard:api_ringkasan' %}" data-compare="{% url 'regional_comparison:index' %}" data-peringatan="{% url 'cek_harga:api_peringatan' %}" data-daerah="{% url 'dashboard:api_ringkasan_daerah' %}"></script>
 {% endblock %}
