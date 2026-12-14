@@ -10,7 +10,7 @@
     function $(id) { return document.getElementById(id); }
     var el = {
         commodity: $("rc-commodity"), month: $("rc-month"), model: $("rc-model"), province: $("rc-province"),
-        source: $("rc-source"), map: $("rc-map"), legend: $("rc-legend"), summary: $("rc-summary"),
+        source: $("rc-source"), map: $("rc-map"), counts: $("rc-counts"), summary: $("rc-summary"),
         detailTitle: $("rc-detail-title"), detail: $("rc-detail"), error: $("rc-error"),
         score: $("rc-score"), papua: $("rc-papua")
     };
@@ -38,7 +38,24 @@
             el.error.hidden = false;
             el.error.textContent = "Data peta gagal dimuat. Pastikan berkas di static/regional_clustering/ tersedia.";
             el.summary.textContent = "";
+            $("benchmark-coverage").textContent = "Data pembanding gagal dimuat.";
         });
+
+    const benchmarkRupiah = new Intl.NumberFormat('id-ID', {
+      style: 'currency', currency: 'IDR', maximumFractionDigits: 2, minimumFractionDigits: 0
+    });
+    function drawBenchmark(rows) {
+      const prices = rows.map(row => row.price).filter(Number.isFinite).sort((a, b) => a - b);
+      const count = prices.length;
+      const middle = Math.floor(count / 2);
+      const mean = count ? prices.reduce((sum, price) => sum + price, 0) / count : null;
+      const median = !count ? null : count % 2 ? prices[middle] : (prices[middle - 1] + prices[middle]) / 2;
+      $('benchmark-mean').textContent = count ? benchmarkRupiah.format(mean) : '—';
+      $('benchmark-median').textContent = count ? benchmarkRupiah.format(median) : '—';
+      $('benchmark-coverage').textContent = count
+        ? 'Dihitung dari median harga masing-masing ' + count + ' provinsi yang memiliki data pada periode ini.'
+        : 'Tidak ada harga provinsi untuk komoditas dan periode ini.';
+    }
 
     function start(data, geo) {
         // Baris berbentuk larik agar berkas kecil; ubah jadi objek berdasarkan daftar kolom.
@@ -54,15 +71,26 @@
         fill(el.model, data.models);
         el.month.value = data.latest_month;
 
-        var rentang = LABELS.map(function (label, i) {
-            var item = document.createElement("span");
-            var chip = document.createElement("i");
-            chip.className = "rc-fill-" + i;
-            chip.style.background = "var(--cl-" + i + ")";
-            var teks = document.createElement("span");
-            item.append(chip, label, teks);
-            el.legend.append(item);
-            return teks;
+        var countValues = LABELS.map(function (label, index) {
+            var card = document.createElement("div");
+            card.className = "card";
+            var title = document.createElement("p");
+            title.className = "label";
+            var swatch = document.createElement("span");
+            swatch.className = "rc-swatch";
+            swatch.style.backgroundColor = "var(--cl-" + index + ")";
+            swatch.setAttribute("aria-hidden", "true");
+            title.append(swatch, label);
+            var value = document.createElement("strong");
+            value.className = "t-kpi num";
+            var unit = document.createElement("span");
+            unit.className = "text-sm t-ink2";
+            unit.textContent = " provinsi";
+            var range = document.createElement("p");
+            range.className = "text-xs t-ink2";
+            card.append(title, value, unit, range);
+            el.counts.append(card);
+            return { value: value, range: range };
         });
         var milikku = null; // kunci provinsi "Daerahku"
 
@@ -104,6 +132,7 @@
             var commodity = el.commodity.value, month = el.month.value, model = el.model.value;
             var info = data.commodities[commodity];
             var monthRows = rows.filter(function (r) { return r.commodity === commodity && r.month === month; });
+            drawBenchmark(monthRows);
             var lookup = new Map(monthRows.map(function (r) { return [key(r.province), r]; }));
 
             var counts = [0, 0, 0, 0];
@@ -122,17 +151,17 @@
             el.source.textContent = !monthRows.length ? "Tidak ada observasi untuk bulan ini."
                 : sourceName ? "Nama pada sumber: " + sourceName : "";
 
+            countValues.forEach(function (item, i) { item.value.textContent = counts[i]; });
             // Rentang indeks tiap klaster pada bulan dan komoditas terpilih.
-            rentang.forEach(function (node, i) {
+            countValues.forEach(function (item, i) {
                 var r = monthRows.filter(function (x) { return level(x, model) === i; }).map(function (x) { return x.ratio; });
                 var lo = number(Math.min.apply(null, r)), hi = number(Math.max.apply(null, r));
-                node.textContent = i === NO_DATA || !r.length ? "" : " (indeks " + (lo === hi ? lo : lo + "–" + hi) + ")";
+                item.range.textContent = i === NO_DATA || !r.length ? "" : " (indeks " + (lo === hi ? lo : lo + "–" + hi) + ")";
             });
 
             var score = info.scores[model];
             el.score.textContent = score !== undefined ? "Skor silhouette " + model + " untuk komoditas ini: " + score : "";
-            el.summary.textContent = (shapes.size - counts[NO_DATA]) + "/" + shapes.size + " provinsi punya data" +
-                " · murah " + counts[0] + ", sedang " + counts[1] + ", mahal " + counts[2];
+            el.summary.textContent = (shapes.size - counts[NO_DATA]) + "/" + shapes.size + " provinsi berklaster";
 
             var sel = shapes.get(el.province.value);
             var row = lookup.get(el.province.value);
@@ -181,6 +210,7 @@
         el.commodity.addEventListener("change", onCommodityChange);
         [el.month, el.model, el.province].forEach(function (c) { c.addEventListener("change", draw); });
         onCommodityChange();
+        el.counts.hidden = false;
         if (tidakAda) {
             el.source.textContent = minta + " tidak tersedia di peta (hanya komoditas yang tercatat di 2025 dan 2026). " +
                 "Menampilkan " + el.commodity.value + ".";

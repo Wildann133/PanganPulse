@@ -54,16 +54,31 @@
 
     <div id="rc-error" class="note" role="alert" hidden></div>
 
+    <section id="rc-counts" class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Ringkasan klaster" hidden></section>
+
     <section class="card" aria-label="Peta">
         <svg id="rc-map" class="rc-map" viewBox="0 0 1040 395" role="img"
              aria-label="Peta tingkat harga relatif 38 provinsi"></svg>
-        <div id="rc-legend" class="rc-legend" aria-label="Legenda"></div>
         <p id="rc-summary" class="text-sm t-ink2 mt-3" aria-live="polite">Memuat peta&hellip;</p>
     </section>
 
     <section class="card" aria-label="Detail provinsi">
         <h2 class="t-card-title" id="rc-detail-title">Detail provinsi</h2>
         <p id="rc-detail" class="text-sm t-ink2" aria-live="polite">Pilih provinsi pada peta atau dari daftar.</p>
+      <div class="rc-benchmark mt-4 pt-4">
+        <h3 class="text-sm font-semibold">Pembanding antarprovinsi</h3>
+        <p id="benchmark-coverage" class="mt-1 text-xs t-ink2">Memuat data pembanding&hellip;</p>
+        <dl class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="card">
+            <dt class="text-sm t-ink2">Rata-rata harga antarprovinsi</dt>
+            <dd id="benchmark-mean" class="mt-1 t-kpi num">&mdash;</dd>
+          </div>
+          <div class="card">
+            <dt class="text-sm t-ink2">Median harga antarprovinsi</dt>
+            <dd id="benchmark-median" class="mt-1 t-kpi num">&mdash;</dd>
+          </div>
+        </dl>
+      </div>
         <p id="rc-papua" class="note mt-3" hidden></p>
     </section>
 

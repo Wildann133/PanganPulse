@@ -177,5 +177,3 @@ def peringatan(db, level, periode=None, ambang=None, provinsi=""):
               if info["periode"] < "2026" else i["komoditas"]} for i in items[:BATAS_BARIS]]
     return {"periode": info["periode"], "lengkap": info["lengkap"], "ambang": ambang,
             "jumlah": len(items), "items": baris}
-
-

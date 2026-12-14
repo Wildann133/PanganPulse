@@ -154,10 +154,11 @@ class JudulKabarTests(SimpleTestCase):
 
 
 class HalamanDashboardTests(SimpleTestCase):
-    def test_memuat_daerahku_dan_opsi_lanjutan(self):
+    def test_memuat_daerah_dan_filter(self):
         resp = self.client.get(reverse("dashboard:home"))
         self.assertContains(resp, 'id="daerahku"')
-        self.assertContains(resp, 'id="opsi-lanjutan"')
+        self.assertContains(resp, 'id="komoditas"')
+        self.assertContains(resp, 'id="ambang"')
         self.assertContains(resp, "js/daerahku.js")
 
 
