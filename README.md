@@ -1,8 +1,8 @@
 # PanganPulse
 
-PanganPulse merupakan dashboard pemantauan harga pangan di Indonesia yang menyajikan ringkasan harga bulanan, perbandingan harga antarwilayah, serta analisis tren harga harian berdasarkan komoditas dan kabupaten/kota.
+PanganPulse merupakan dashboard pemantauan harga pangan di Indonesia yang menyajikan ringkasan harga bulanan, perbandingan harga antarwilayah, analisis tren harga harian berdasarkan komoditas dan kabupaten/kota, serta peta klaster harga antarprovinsi.
 
-**Tech Stack:** Django 5 · MongoDB · pandas · Apache Airflow · MinIO · Plotly
+**Tech Stack:** Django 5 · MongoDB · pandas · scikit-learn · Apache Airflow · MinIO · Plotly
 
 ## Daftar Isi
 
@@ -11,8 +11,10 @@ PanganPulse merupakan dashboard pemantauan harga pangan di Indonesia yang menyaj
 - [Arsitektur dan Struktur Proyek](#arsitektur-dan-struktur-proyek)
 - [Menjalankan Secara Lokal](#menjalankan-secara-lokal)
 - [Pipeline ETL](#pipeline-etl)
+- [Peta Klaster Harga](#peta-klaster-harga)
 - [Endpoint API](#endpoint-api)
 - [Tes](#tes)
+- [Gaya Tampilan](#gaya-tampilan)
 - [Konfigurasi](#konfigurasi)
 - [Masalah Umum](#masalah-umum)
 - [Keterbatasan](#keterbatasan)
@@ -23,27 +25,34 @@ PanganPulse merupakan dashboard pemantauan harga pangan di Indonesia yang menyaj
 
 | Fitur | URL | Status | Keterangan |
 |---|---|---|---|
-| Ringkasan Harga (Dashboard) | `/` | Selesai | Menampilkan median atau rata-rata harga setiap komoditas per periode, termasuk kenaikan dan penurunan harga serta filter berdasarkan ambang perubahan. |
+| Ringkasan Harga (Dashboard) | `/` | Selesai | Menampilkan median atau rata-rata harga setiap komoditas per periode, termasuk perubahan harga serta filter berdasarkan ambang kenaikan dan penurunan. |
 | Perbandingan Wilayah | `/perbandingan-wilayah/` | Selesai | Membandingkan harga antarwilayah melalui selisih harga, peringkat wilayah, dan tingkat disparitas menggunakan Coefficient of Variation (CV). |
 | Analisis Tren Harga | `/price-analysis/` | Selesai | Menampilkan tren harga harian, ringkasan statistik, status tren, serta detail harga pada tanggal tertentu melalui interaksi dengan titik grafik. |
+| Peta Klaster Harga (Regional Clustering) | `/klaster-wilayah/` | Selesai | Menampilkan peta 38 provinsi berdasarkan tingkat harga relatif (rendah, menengah, dan tinggi) untuk 13 komoditas dan 23 bulan, dihitung dari seluruh data (bukan sampel). Pengelompokan menggunakan K-Means, GMM, dan Ward. Data disimpan sebagai berkas statis sehingga halaman dapat diakses tanpa koneksi MongoDB. |
 | Pipeline ETL + Airflow + MinIO | - | Selesai | Menangani pembersihan dan pengolahan data, pengarsipan dataset mentah, perhitungan metrik, hingga pemuatan data ke MongoDB. |
-| Regional Clustering | http://127.0.0.1:8000/klaster-wilayah/ | Tersedia | Peta klaster harga relatif antarprovinsi per komoditas dan bulan. |
 
 ## Data
 
-- **Sumber:** https://data.go.id/dataset/dataset/nilai-harga-rata-rata-barang-kebutuhan-pokok
+Dataset yang digunakan dalam PanganPulse berasal dari sumber berikut:
+
+- **Sumber:** [Data Harga Rata-Rata Barang Kebutuhan Pokok – data.go.id](https://data.go.id/dataset/dataset/nilai-harga-rata-rata-barang-kebutuhan-pokok)
 - **Cakupan:** Data harga harian setiap komoditas di tingkat kabupaten/kota dari seluruh provinsi di Indonesia, mencakup periode 2 Januari 2025 hingga 13 November 2026.
 - **Dataset mentah:** Terdiri dari 12 file bulanan tahun 2025 (`januari.csv` hingga `desember.csv`) dengan format lebar (wide format) dan kolom tanggal, serta satu file `data-2026.csv` dengan format UTF-16, pemisah tab, dan pemisah ribuan berupa titik. Seluruh file tersedia di `etl/data/dataset/`.
 - **Data hasil pengolahan:** Menghasilkan sekitar 4,6 juta observasi harga. Baris dengan nilai harga kosong atau nonnumerik dihapus selama proses pembersihan. Ringkasan proses ETL dapat dilihat di `etl/data/processed/etl_log.csv`.
-- **Normalisasi komoditas:** Nama komoditas diseragamkan antarperiode melalui mapping yang tersedia di `etl/pangan_etl/config.py`. Sebagai contoh, `CABAI MERAH BESAR` diseragamkan menjadi `CABAI MERAH`.
+- **Normalisasi komoditas:** Nama komoditas diseragamkan antarperiode melalui mapping di `etl/pangan_etl/config.py`. Sebagai contoh, `CABAI MERAH BESAR` diseragamkan menjadi `CABAI MERAH`.
+- **Batas wilayah peta:** Data batas 38 provinsi pada Peta Klaster Harga menggunakan *Indonesia GeoJSON & TopoJSON Maps (38 Provinces)* dengan lisensi CC BY 4.0. Informasi lebih lanjut mengenai lisensi dapat dilihat di `backend/static/regional_clustering/DATA_LICENSE.md`.
 
-Folder `etl/data/processed/` tidak disertakan dalam repository Git karena ukuran datanya cukup besar, yaitu lebih dari 1 GB. Seluruh isinya dapat dihasilkan kembali melalui `etl/ETL.ipynb` dan pipeline ETL.
+Folder `etl/data/processed/` tidak disertakan dalam repository Git (diabaikan lewat `.gitignore`) karena ukuran datanya cukup besar, yaitu lebih dari 1 GB. Seluruh isinya dapat dihasilkan kembali melalui `etl/ETL.ipynb` dan pipeline ETL. Hanya dataset mentah di `etl/data/dataset/` (sekitar 58 MB) yang disimpan di Git.
 
 ## Arsitektur dan Struktur Proyek
 
-Secara umum, alur pengolahan data PanganPulse dimulai dari dataset CSV mentah yang diproses melalui ETL. Hasil pengolahan kemudian dimuat ke MongoDB untuk digunakan oleh aplikasi Django. Sementara itu, dataset mentah diarsipkan ke MinIO.
+Secara umum, PanganPulse menggunakan ETL untuk mengolah dataset CSV mentah sebelum hasilnya dimuat ke MongoDB. Data tersebut kemudian digunakan oleh aplikasi Django untuk menampilkan informasi harga pangan melalui dashboard.
 
-Airflow digunakan untuk menjalankan pipeline secara terjadwal.
+Dataset mentah juga disimpan di MinIO sebagai arsip, sedangkan Airflow digunakan untuk menjalankan pipeline secara terjadwal.
+
+Peta Klaster Harga memiliki alur pengolahan yang terpisah. Hasil clustering dihitung dari `regional_monthly_prices.csv` (keluaran pipeline ETL) melalui skrip `etl/regional_clustering_monthly.py`, kemudian disimpan dalam bentuk berkas JSON statis yang dibaca langsung oleh halaman Django.
+
+**Alur pengolahan data:**
 
 ```text
 Dataset CSV mentah
@@ -55,7 +64,7 @@ Dataset CSV mentah
      CSV bersih
         |
         v
-     MongoDB <------ Django ------> Browser (Plotly)
+      MongoDB <------ Django ------> Browser (Plotly)
         ^
         |
 Airflow menjalankan pipeline
@@ -63,16 +72,32 @@ secara terjadwal
 
 Dataset CSV mentah ------> MinIO
                            (Arsip)
+
+Dataset CSV mentah
+        |
+        v
+regional_clustering_monthly.py
+        |
+        v
+    monthly.json
+     (Data statis)
+        |
+        v
+ Peta Klaster Harga
 ```
 
-Struktur utama repository:
+**Struktur utama repository:**
 
 ```text
 backend/   Django. Berisi aplikasi dashboard, regional_comparison,
-           price_analysis, dan regional_clustering.
+           price_analysis, dan regional_clustering (data peta
+           statis di static/regional_clustering/). Gaya tampilan
+           ada di static/css/ (theme.css dan tailwind.css).
 
 etl/       Pipeline ETL (pangan_etl), skrip MongoDB (mongo),
-           ETL.ipynb, dan pengujian (tests).
+           run_all.py (penyiapan data satu perintah),
+           regional_clustering_monthly.py, ETL.ipynb,
+           dan pengujian (tests).
 
 airflow/   DAG panganpulse_regional_comparison.
 
@@ -82,7 +107,7 @@ docker/    docker-compose.yml untuk menjalankan MongoDB,
 
 **Koleksi MongoDB**
 
-Seluruh data disimpan dalam database `panganpulse`, dengan koleksi berikut:
+Data aplikasi disimpan dalam database `panganpulse`, dengan koleksi sebagai berikut:
 
 - `harga_pangan`
 - `komoditas`
@@ -93,11 +118,13 @@ Seluruh data disimpan dalam database `panganpulse`, dengan koleksi berikut:
 - `regional_comparison_prices`
 - `regional_comparison_summary`
 
+**Catatan:** Aplikasi `regional_clustering` di Django hanya menyajikan halaman peta. Datanya berupa berkas statis di `backend/static/regional_clustering/`, bukan koleksi MongoDB.
+
 ## Menjalankan Secara Lokal
 
 ### Prasyarat
 
-Pastikan beberapa kebutuhan berikut sudah tersedia sebelum menjalankan proyek:
+Sebelum menjalankan proyek, pastikan perangkat sudah memiliki:
 
 - Python 3.11 atau lebih baru
 - Docker Desktop
@@ -154,9 +181,19 @@ Install seluruh dependency yang dibutuhkan oleh backend dan ETL:
 pip install -r backend/requirements.txt -r etl/requirements.txt
 ```
 
+Dependency tersebut juga mencakup `scikit-learn` yang digunakan dalam proses clustering.
+
 ### 4. Menyiapkan Database dan Data
 
-Jalankan skrip berikut secara berurutan:
+**Cara cepat (satu perintah).** Skrip berikut menjalankan seluruh langkah 4 dan 5, ditambah data Peta Klaster Harga:
+
+```bash
+python etl/run_all.py --limit 50000    # uji cepat; hapus --limit untuk impor penuh
+```
+
+Tambahkan `--dry-run` untuk melihat rencananya tanpa menjalankan, `--skip-minio` bila MinIO tidak aktif, atau `--skip-clustering` untuk melewati data peta. Langkah impor dilewati otomatis (dengan pesan) bila file CSV hasil `ETL.ipynb` belum ada. Semua langkah aman diulang.
+
+Jika ingin menjalankan satu per satu, jalankan skrip berikut secara berurutan:
 
 ```bash
 # Membuat koleksi dan indeks MongoDB
@@ -171,7 +208,7 @@ python etl/mongo/build_ringkasan.py
 
 Jika ingin mengimpor seluruh data, hilangkan parameter `--limit 50000`. Perlu diperhatikan bahwa proses import penuh membutuhkan waktu lebih lama karena terdapat sekitar 4,6 juta dokumen.
 
-Skrip `import_harga.py` membaca file:
+Skrip `import_harga.py` membaca file berikut:
 
 ```text
 etl/data/processed/harga_pangan_2025_2026_normalized.csv
@@ -209,6 +246,9 @@ Setelah server berjalan, aplikasi dapat diakses melalui alamat berikut:
 | Ringkasan Harga | http://127.0.0.1:8000/ |
 | Perbandingan Wilayah | http://127.0.0.1:8000/perbandingan-wilayah/ |
 | Analisis Tren Harga | http://127.0.0.1:8000/price-analysis/ |
+| Peta Klaster Harga | http://127.0.0.1:8000/klaster-wilayah/ |
+
+Khusus Peta Klaster Harga, halaman dapat langsung diakses tanpa menjalankan MongoDB maupun langkah 4 dan 5. Hal ini karena data yang digunakan sudah tersedia sebagai berkas statis di repository.
 
 ### Antarmuka Layanan Pendukung
 
@@ -240,7 +280,7 @@ docker compose -f docker/docker-compose.yml down
 
 ## Pipeline ETL
 
-Pipeline ETL menangani proses pengolahan data mulai dari pengecekan dataset mentah hingga validasi data yang sudah dimuat ke MongoDB.
+Pipeline ETL menangani pengolahan data mulai dari pengecekan dataset mentah hingga validasi data yang sudah dimuat ke MongoDB.
 
 Urutan prosesnya adalah sebagai berikut:
 
@@ -265,13 +305,21 @@ validasi_data
 
 Berikut penjelasan setiap tahap:
 
-1. **`cek_file_mentah`**: Memastikan seluruh 13 file dataset sumber tersedia sebelum pipeline dijalankan.
+1. **`cek_file_mentah`**
 
-2. **`arsip_ke_minio`**: Mengunggah dataset mentah ke bucket `raw` di MinIO. Proses upload dilewati jika ukuran file dan nilai SHA-256 masih sama dengan file yang sudah tersimpan.
+   Memastikan seluruh 13 file dataset sumber tersedia sebelum pipeline dijalankan.
 
-3. **`bersihkan_ringkas_bulanan`**: Mengubah format data dari wide menjadi long, membersihkan nilai harga, menyeragamkan nama komoditas, serta menghitung rata-rata harga bulanan untuk setiap wilayah.
+2. **`arsip_ke_minio`**
 
-4. **`hitung_metrik`**: Menghitung selisih harga, peringkat wilayah, dan Coefficient of Variation (CV) untuk mengukur tingkat disparitas harga antarwilayah.
+   Mengunggah dataset mentah ke bucket `raw` di MinIO. Proses upload dilewati jika ukuran file dan nilai SHA-256 masih sama dengan file yang sudah tersimpan.
+
+3. **`bersihkan_ringkas_bulanan`**
+
+   Mengubah format data dari wide menjadi long, membersihkan nilai harga, menyeragamkan nama komoditas, serta menghitung rata-rata harga bulanan untuk setiap wilayah.
+
+4. **`hitung_metrik`**
+
+   Menghitung selisih harga, peringkat wilayah, dan Coefficient of Variation (CV) untuk mengukur tingkat disparitas harga antarwilayah.
 
    Kategori disparitas ditentukan berdasarkan nilai CV:
 
@@ -281,9 +329,13 @@ Berikut penjelasan setiap tahap:
    | 15–30% | Sedang |
    | Di atas 30% | Tinggi |
 
-5. **`muat_ke_mongodb`**: Memasukkan hasil pengolahan ke koleksi MongoDB yang digunakan oleh fitur Perbandingan Wilayah.
+5. **`muat_ke_mongodb`**
 
-6. **`validasi_data`**: Memeriksa hasil pemuatan data untuk memastikan data yang tersimpan sesuai dengan hasil pengolahan.
+   Memasukkan hasil pengolahan ke koleksi MongoDB yang digunakan oleh fitur Perbandingan Wilayah.
+
+6. **`validasi_data`**
+
+   Memeriksa hasil pemuatan data untuk memastikan data yang tersimpan sesuai dengan hasil pengolahan.
 
 Pipeline yang sama dapat dijalankan melalui dua cara:
 
@@ -301,6 +353,60 @@ Tersedia juga beberapa parameter tambahan:
 
 **Catatan:** Skrip di `etl/mongo/` digunakan untuk menyiapkan data Dashboard dan Analisis Tren Harga. Proses tersebut belum menjadi bagian dari DAG Airflow sehingga masih perlu dijalankan secara manual.
 
+## Peta Klaster Harga
+
+Peta Klaster Harga dapat diakses melalui halaman `/klaster-wilayah/`. Fitur ini menampilkan peta 38 provinsi di Indonesia berdasarkan tingkat harga relatif untuk satu komoditas pada satu bulan.
+
+Pengguna dapat memilih komoditas, bulan, algoritma clustering, dan provinsi untuk melihat hasil pengelompokan beserta detailnya.
+
+### Cara Kerja
+
+Proses pembentukan klaster dilakukan melalui beberapa tahap:
+
+1. **Pengambilan data**
+
+   Skrip `etl/regional_clustering_monthly.py` membaca `etl/data/processed/regional_monthly_prices.csv`, yaitu rata-rata harga bulanan setiap kabupaten/kota dari seluruh dataset (keluaran pipeline ETL). Tidak ada pengambilan sampel. Komoditas yang dipakai adalah yang tersedia sekurang-kurangnya 20 bulan (saat ini 13 komoditas, Januari 2025 sampai November 2026).
+
+2. **Perhitungan indeks harga relatif**
+
+   Untuk setiap provinsi, bulan, dan komoditas, sistem menghitung median dari rata-rata harga bulanan seluruh kabupaten/kota di provinsi tersebut. Nilai tersebut kemudian dibandingkan dengan median provinsi lain pada komoditas dan bulan yang sama.
+
+   Hasil perbandingan berupa indeks harga relatif. Nilai 100 menunjukkan bahwa harga suatu provinsi setara dengan median provinsi pembanding.
+
+3. **Pengelompokan wilayah**
+
+   Indeks harga relatif dikelompokkan menjadi tiga klaster, yaitu relatif rendah, menengah, dan relatif tinggi.
+
+   Terdapat tiga algoritma yang digunakan:
+
+   - **K-Means:** Mengelompokkan data berdasarkan kedekatan terhadap pusat klaster.
+   - **Gaussian Mixture Model (GMM):** Mengelompokkan data berdasarkan probabilitas keanggotaannya pada distribusi Gaussian.
+   - **Ward (Agglomerative Clustering):** Mengelompokkan data secara hierarkis dengan meminimalkan peningkatan variasi dalam klaster.
+
+   Kualitas hasil pengelompokan diukur menggunakan skor silhouette.
+
+4. **Penyimpanan dan visualisasi**
+
+   Hasil clustering disimpan dalam `backend/static/regional_clustering/monthly.json`.
+
+   Halaman kemudian membaca file tersebut bersama `provinces.geojson` sebagai data batas wilayah, lalu menampilkan peta menggunakan SVG.
+
+Provinsi yang memiliki kurang dari tiga provinsi pembanding atau tidak memiliki observasi pada bulan yang dipilih akan ditampilkan dengan status **Data kurang**.
+
+Di bawah filter, halaman juga menampilkan **nama komoditas pada file sumber** untuk tahun bulan yang dipilih, karena pipeline menyamakan nama antartahun. Contohnya `GULA PASIR` pada 2025 dan `GULA PASIR CURAH` pada 2026. Nama ini dibaca dari kolom `Komoditas` file mentah di `etl/data/dataset/` (opsi `--raw-dir` pada skrip untuk folder lain).
+
+### Membuat Ulang Data Klaster
+
+File `monthly.json` sudah tersedia di repository sehingga halaman Peta Klaster Harga dapat langsung digunakan tanpa menjalankan proses clustering kembali.
+
+Jika ingin menghasilkan ulang data klaster, pastikan pipeline ETL sudah pernah dijalankan (`python etl/run_all.py`, atau `cd etl && python -m pangan_etl.run_pipeline --skip-minio --skip-load`) sehingga `regional_monthly_prices.csv` tersedia, lalu jalankan perintah berikut dari root proyek:
+
+```powershell
+python etl/regional_clustering_monthly.py
+```
+
+Proses ini membutuhkan dependency `scikit-learn` yang sudah tersedia melalui instalasi dependency ETL.
+
 ## Endpoint API
 
 Aplikasi menyediakan beberapa endpoint untuk mengambil data yang ditampilkan pada dashboard.
@@ -312,7 +418,7 @@ Aplikasi menyediakan beberapa endpoint untuk mengambil data yang ditampilkan pad
 | `GET /api/tren/` | `komoditas`, `kabupaten_kota`, serta `periode` (YYYY-MM) atau `start_date` dan `end_date` (YYYY-MM-DD) | Mengambil deret harga harian, ringkasan statistik, dan status tren. |
 | `GET /api/detail/` | `komoditas`, `kabupaten_kota`, `tanggal` (YYYY-MM-DD) | Mengambil detail catatan harga dan anomali pada tanggal tertentu. |
 
-**Penentuan Status Tren**
+### Penentuan Status Tren
 
 Status tren harga ditentukan berdasarkan nilai Coefficient of Variation (CV) dan perubahan harga dari awal hingga akhir periode pengamatan.
 
@@ -331,9 +437,9 @@ Pengujian dilakukan untuk memastikan fungsi backend dan pipeline ETL berjalan se
 
 Terdapat dua kelompok pengujian:
 
-**1. Tes Django**
+### 1. Tes Django
 
-Menjalankan 35 tes untuk aplikasi backend:
+Menjalankan 46 tes untuk aplikasi backend:
 
 ```powershell
 cd backend
@@ -341,14 +447,27 @@ python manage.py test apps
 cd ..
 ```
 
-**2. Tes ETL**
+### 2. Tes ETL
 
-Menjalankan 11 tes untuk pipeline ETL. Pengujian menggunakan `mongomock` sebagai mock MongoDB sehingga tidak membutuhkan koneksi ke database yang sebenarnya.
+Menjalankan 28 tes untuk pipeline ETL, klaster, dan skrip `run_all.py`. Pengujian menggunakan `mongomock` sebagai mock MongoDB sehingga tidak membutuhkan koneksi ke database yang sebenarnya.
 
 ```powershell
 cd etl
 python -m pytest tests
 cd ..
+```
+
+### 3. Integrasi Berkelanjutan (CI)
+
+Workflow GitHub Actions di `.github/workflows/ci.yml` berjalan otomatis pada setiap push dan Pull Request ke `dev` maupun `main`. Isinya: tes Django, tes ETL, dan pemeriksaan bahwa `backend/static/css/tailwind.css` sesuai dengan template (yang terakhir ini hanya peringatan dan tidak memblokir). Merge sebaiknya hanya dilakukan setelah tes Django dan tes ETL hijau.
+
+## Gaya Tampilan
+
+Semua halaman memakai satu pendekatan: token warna dan komponen di `backend/static/css/theme.css` (termasuk mode gelap), ditambah utilitas Tailwind yang sudah dibuild menjadi `backend/static/css/tailwind.css`, jadi tidak ada lagi ketergantungan pada CDN Tailwind. Jika menambah kelas Tailwind baru pada template atau JavaScript, bangun ulang CSS-nya (butuh Node.js):
+
+```bash
+cd backend
+npx tailwindcss@3.4.17 -c tailwind.config.js -i static/css/tailwind.input.css -o static/css/tailwind.css --minify
 ```
 
 ## Konfigurasi
@@ -368,7 +487,7 @@ Seluruh konfigurasi lingkungan tersedia dalam file `.env.example`. Salin file te
 | `MINIO_SECURE` | Mengatur penggunaan koneksi HTTPS pada MinIO. | `false` |
 | `MINIO_BUCKET_RAW` | Nama bucket untuk menyimpan dataset mentah. | `raw` |
 
-**Konfigurasi untuk server**
+### Konfigurasi untuk Server
 
 Sebelum aplikasi dijalankan di lingkungan server, beberapa konfigurasi perlu disesuaikan:
 
@@ -391,16 +510,17 @@ Beberapa kendala yang mungkin ditemukan saat menjalankan proyek beserta langkah 
 | Port bentrok (27017, 9000, 9001, 8080, atau 8081). | Terdapat aplikasi lain yang menggunakan port tersebut. Hentikan aplikasi yang sedang memakai port terkait atau sesuaikan konfigurasi port. |
 | Muncul `ModuleNotFoundError`. | Pastikan virtual environment sudah aktif dan seluruh dependency sudah terpasang. Jika belum, jalankan kembali perintah `pip install` sesuai kebutuhan. |
 | API mengembalikan error 500. | Periksa terminal tempat `runserver` dijalankan untuk melihat detail error yang terjadi. |
+| Peta klaster menampilkan "Data peta gagal dimuat". | Berkas `monthly.json` atau `provinces.geojson` di `backend/static/regional_clustering/` tidak ditemukan. Pastikan branch `dev` sudah di-pull dan server dijalankan dari folder `backend`. |
 
 ## Keterbatasan
 
 Beberapa bagian proyek masih memiliki keterbatasan yang dapat dikembangkan lebih lanjut:
 
-- **Regional Clustering:** Halaman membaca data statis dan dapat dibuka dengan Django tanpa Docker. Untuk memperbarui data dari CSV sumber, jalankan `python etl/regional_clustering_monthly.py` dari root proyek setelah memasang dependensi ETL.
-- **Integrasi Airflow:** DAG Airflow baru mencakup pipeline Regional Comparison. Proses pengolahan data untuk Dashboard dan Analisis Tren Harga melalui skrip `etl/mongo/` masih dijalankan secara manual.
+- **Peta Klaster Harga:** Data klaster bersifat statis (`monthly.json`) sehingga tidak otomatis diperbarui ketika data di MongoDB berubah; jalankan ulang `etl/regional_clustering_monthly.py` (atau `etl/run_all.py`). Hanya 13 komoditas yang tersedia sepanjang 2025 sampai 2026 yang disertakan, dan klaster dibentuk dari satu indikator (indeks harga relatif).
+- **Integrasi Airflow:** DAG Airflow baru mencakup pipeline Regional Comparison. Proses pengolahan data untuk Dashboard dan Analisis Tren Harga melalui skrip `etl/mongo/`, serta pembuatan data klaster, masih dijalankan secara manual, tetapi seluruhnya dapat dijalankan sekaligus lewat `python etl/run_all.py`.
 - **Deployment Django:** Aplikasi Django belum dimasukkan sebagai layanan dalam `docker-compose.yml`, sehingga web masih dijalankan melalui development server menggunakan `runserver`.
 - **Versi Image MinIO:** Image MinIO masih menggunakan tag `latest`. Penggunaan versi spesifik disarankan agar versi layanan lebih konsisten.
-- **Ukuran Repository:** Dataset mentah dengan ukuran sekitar 58 MB masih disimpan langsung di repository Git.
+- **Ukuran Repository:** Dataset mentah (sekitar 58 MB) disimpan langsung di Git. Hasil olahan di `etl/data/processed/` kini diabaikan lewat `.gitignore`, tetapi riwayat commit lama masih menyimpan file olahan sehingga `git clone` tetap cukup berat.
 
 ## Tim
 
@@ -417,9 +537,9 @@ Pembagian kontribusi berikut disusun berdasarkan riwayat commit pada repository 
 
 Pengembangan proyek menggunakan tiga jenis branch utama, yaitu branch fitur, `dev`, dan `main`.
 
-Setiap perubahan dikembangkan pada branch masing-masing terlebih dahulu, kemudian digabungkan ke branch `dev` untuk proses integrasi. Setelah perubahan siap, branch `dev` dapat di-merge ke `main`.
+Setiap perubahan dikerjakan pada branch masing-masing terlebih dahulu, kemudian digabungkan ke branch `dev` untuk proses integrasi. Setelah perubahan siap, branch `dev` dapat di-merge ke `main`.
 
-Alur pengembangan:
+**Alur pengembangan:**
 
 ```text
 feature/<nama>  ->  dev  ->  main
