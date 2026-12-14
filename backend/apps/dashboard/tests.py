@@ -4,6 +4,8 @@ import mongomock
 from django.test import SimpleTestCase
 from django.urls import reverse
 
+from utils.nama import nama_komoditas
+
 from . import daerah, services
 
 
@@ -157,3 +159,10 @@ class HalamanDashboardTests(SimpleTestCase):
         self.assertContains(resp, 'id="daerahku"')
         self.assertContains(resp, 'id="opsi-lanjutan"')
         self.assertContains(resp, "js/daerahku.js")
+
+
+class NamaKomoditasTests(SimpleTestCase):
+    def test_nama_tampilan(self):
+        self.assertEqual(nama_komoditas("CABAI RAWIT"), "Cabai Rawit")
+        self.assertEqual(nama_komoditas("IKAN KEMBUNG/IKAN GEMBUNG/ IKAN BANYAR"), "Ikan Kembung (data 2025)")
+        self.assertEqual(nama_komoditas("IKAN KEMBUNG"), "Ikan Kembung")

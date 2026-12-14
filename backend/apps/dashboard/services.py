@@ -4,6 +4,8 @@ Koleksi `ringkasan_bulanan` dan `periode` dibuat oleh etl/mongo/build_ringkasan.
 jadi view tidak pernah menghitung ulang dari jutaan dokumen mentah.
 """
 
+from utils.nama import nama_komoditas
+
 UKURAN_VALID = ("median", "rata_rata")   # daftar putih untuk parameter `ukuran`
 AMBANG_LONJAKAN = 10.0                   # kenaikan (%) yang dianggap lonjakan (bawaan)
 AMBANG_PILIHAN = (5.0, 10.0, 15.0, 20.0)  # daftar putih untuk parameter `ambang`
@@ -74,7 +76,7 @@ def susun_kpi(komoditas, ambang=AMBANG_LONJAKAN):
 
 def _sebut(nama):
     """["A"] -> "A"; ["A", "B"] -> "A dan B"; lebih dari dua -> "A, B, dan 3 lainnya"."""
-    nama = [n.title() for n in nama]
+    nama = [nama_komoditas(n) for n in nama]
     if len(nama) <= 2:
         return " dan ".join(nama)
     return f"{nama[0]}, {nama[1]}, dan {len(nama) - 2} lainnya"
@@ -87,11 +89,11 @@ def judul_kabar(pembanding, kpi):
     naik = [k["nama"] for k in kpi["lonjakan"]]
     turun = kpi["turun_terbesar"]
     if naik and turun:
-        return f"{_sebut(naik)} naik, {turun['nama'].title()} turun"
+        return f"{_sebut(naik)} naik, {nama_komoditas(turun['nama'])} turun"
     if naik:
         return f"Harga {_sebut(naik)} naik"
     if turun:
-        return f"Tidak ada kenaikan besar, {turun['nama'].title()} turun"
+        return f"Tidak ada kenaikan besar, {nama_komoditas(turun['nama'])} turun"
     return "Tidak ada kenaikan harga yang besar"
 
 

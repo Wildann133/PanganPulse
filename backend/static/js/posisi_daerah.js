@@ -7,6 +7,7 @@
     var rows = [].slice.call(document.querySelectorAll("#peringkat tbody tr"));
     if (!box) return;
 
+    function perKab() { return p.level === "kabupaten_kota"; }
     function teks(tag, isi, cls) {
         var e = document.createElement(tag);
         e.textContent = isi;
@@ -19,6 +20,27 @@
         return a;
     }
 
+    // Harga besar, lalu selisih dan urutannya dalam bahasa sehari-hari.
+    function kartuPosisi(r) {
+        var selisih = Number(r.dataset.selisih), bulat = Math.round(Math.abs(selisih));
+        var jenis = perKab() ? "kabupaten/kota" : "provinsi";
+        var lebihMurah = rows.filter(function (x) { return Number(x.dataset.selisih) < selisih; }).length;
+        var urutan;
+        if (selisih >= 0) {
+            urutan = r.dataset.peringkat === "1" ? "Paling mahal di antara " + rows.length + " " + jenis
+                : "Termahal nomor " + r.dataset.peringkat + " dari " + rows.length + " " + jenis;
+        } else {
+            urutan = lebihMurah === 0 ? "Paling murah di antara " + rows.length + " " + jenis
+                : "Termurah nomor " + (lebihMurah + 1) + " dari " + rows.length + " " + jenis;
+        }
+        box.appendChild(teks("p", p.nama + " di " + r.dataset.wilayah, "text-sm t-ink2"));
+        box.appendChild(teks("p", r.dataset.harga, "t-h1 num"));
+        box.appendChild(teks("p", bulat === 0 ? "Sama dengan harga rata-rata" :
+            "Rp " + bulat.toLocaleString("id-ID") + (selisih > 0 ? " lebih mahal" : " lebih murah") + " dari rata-rata",
+            "t-card-title " + (bulat === 0 ? "" : selisih > 0 ? "up" : "down")));
+        box.appendChild(teks("p", urutan, "text-sm t-ink2"));
+    }
+
     window.Daerahku.pantau(function (dk) {
         box.replaceChildren();
         rows.forEach(function (r) { r.classList.remove("baris-daerahku"); });
@@ -26,24 +48,19 @@
             box.appendChild(teks("p", "Pilih daerahmu untuk melihat posisinya di antara wilayah lain.", "text-sm t-ink2"));
             return;
         }
-        var perKab = p.level === "kabupaten_kota";
         var milik = rows.filter(function (r) {
             if (r.dataset.provinsi !== dk.provinsi) return false;
-            return !perKab || !dk.kabupaten_kota || r.dataset.wilayah === dk.kabupaten_kota;
+            return !perKab() || !dk.kabupaten_kota || r.dataset.wilayah === dk.kabupaten_kota;
         });
         milik.forEach(function (r) { r.classList.add("baris-daerahku"); });
 
         if (!milik.length) {
             box.appendChild(teks("p", "Daerahmu tidak punya data untuk pilihan ini.", "text-sm t-ink2"));
-        } else if (perKab && !dk.kabupaten_kota) {
+        } else if (perKab() && !dk.kabupaten_kota) {
             box.appendChild(teks("p", milik.length + " kabupaten/kota di " + dk.provinsi +
                 " disorot di tabel. Pilih satu kabupaten/kota untuk melihat peringkatnya.", "text-sm t-ink2"));
         } else {
-            var r = milik[0], selisih = Math.round(Number(r.dataset.selisih));
-            var banding = selisih === 0 ? "setara dengan rata-rata" :
-                "Rp " + Math.abs(selisih).toLocaleString("id-ID") + (selisih > 0 ? " di atas" : " di bawah") + " rata-rata";
-            box.appendChild(teks("p", r.dataset.wilayah + ": peringkat " + r.dataset.peringkat + " dari " + rows.length +
-                " (1 = paling mahal), " + r.dataset.harga + ", " + banding + ".", "t-card-title"));
+            kartuPosisi(milik[0]);
         }
 
         var links = document.createElement("p");

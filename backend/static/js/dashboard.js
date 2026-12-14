@@ -29,7 +29,7 @@
         return s + Math.abs(n).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
     }
     function labelPeriode(p) { return BULAN[parseInt(p.slice(5), 10) - 1] + " " + p.slice(0, 4); }
-    function judul(s) { return s.toLowerCase().replace(/(^|[\s/])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); }); }
+    function judul(s) { return window.namaKomoditas(s); }
     function pendek(s, maks) { maks = maks || 24; return s.length > maks ? s.slice(0, maks - 1) + "…" : s; }
     function tanggalId(iso) {
         var d = new Date(iso + "T00:00:00");

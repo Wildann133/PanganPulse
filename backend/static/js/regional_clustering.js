@@ -4,7 +4,7 @@
 
     var root = document.getElementById("rc-root");
     var SVG_NS = "http://www.w3.org/2000/svg";
-    var LABELS = ["Relatif rendah", "Menengah", "Relatif tinggi", "Data kurang"];
+    var LABELS = ["Termasuk murah", "Sedang", "Termasuk mahal", "Data kurang"];
     var NO_DATA = 3;
 
     function $(id) { return document.getElementById(id); }
@@ -49,6 +49,7 @@
         });
 
         fill(el.commodity, Object.keys(data.commodities).sort());
+        [].forEach.call(el.commodity.options, function (o) { o.text = window.namaKomoditas(o.value); });
         fill(el.month, data.months);
         fill(el.model, data.models);
         el.month.value = data.latest_month;
@@ -130,8 +131,8 @@
 
             var score = info.scores[model];
             el.score.textContent = score !== undefined ? "Skor silhouette " + model + " untuk komoditas ini: " + score : "";
-            el.summary.textContent = (shapes.size - counts[NO_DATA]) + "/" + shapes.size + " provinsi berklaster" +
-                " · rendah " + counts[0] + ", menengah " + counts[1] + ", tinggi " + counts[2];
+            el.summary.textContent = (shapes.size - counts[NO_DATA]) + "/" + shapes.size + " provinsi punya data" +
+                " · murah " + counts[0] + ", sedang " + counts[1] + ", mahal " + counts[2];
 
             var sel = shapes.get(el.province.value);
             var row = lookup.get(el.province.value);
@@ -141,16 +142,19 @@
             } else if (!row) {
                 el.detail.textContent = "Tidak ada observasi untuk pilihan ini.";
             } else {
-                el.detail.textContent = LABELS[level(row, model)] + " · median " + rupiah(row.price) +
-                    " · indeks " + number(row.ratio) + " · " + row.regions + " kabupaten/kota";
+                var beda = Math.round(row.ratio - 100);
+                el.detail.textContent = LABELS[level(row, model)] + ". Harga tengah " + rupiah(row.price) + ", " +
+                    (beda === 0 ? "setara dengan provinsi pada umumnya"
+                        : Math.abs(beda) + "% lebih " + (beda > 0 ? "mahal" : "murah") + " daripada provinsi pada umumnya") +
+                    " (indeks " + number(row.ratio) + "). Dihitung dari " + row.regions + " kabupaten/kota.";
             }
 
             var papua = sel && /PAPUA/.test(el.province.value);
             el.papua.hidden = !papua;
-            el.papua.textContent = papua ? "Catatan untuk wilayah Papua: jumlah kabupaten/kota per provinsi sedikit" +
-                (row ? " (bulan ini angkanya dari " + row.regions + ")" : "") +
-                ", sehingga beberapa daerah saja bisa menggeser median. Data ini juga tidak memuat biaya angkut, " +
-                "jadi peta tidak menjelaskan penyebab perbedaan harga." : "";
+            el.papua.textContent = papua ? "Baca dengan hati-hati: tiap provinsi di Papua hanya punya sedikit kabupaten/kota" +
+                (row ? " (bulan ini dihitung dari " + row.regions + ")" : "") +
+                ", jadi satu atau dua daerah bisa banyak mengubah angkanya. Data ini juga tidak mencatat ongkos kirim, " +
+                "sehingga belum bisa menjelaskan mengapa harganya berbeda." : "";;
         }
 
         function onCommodityChange() {

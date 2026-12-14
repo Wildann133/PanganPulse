@@ -15,9 +15,9 @@
         <p class="label mt-2">PanganPulse</p>
         <h1 class="t-h1">Analisis tren harga</h1>
         <p class="text-sm t-ink2">
-            Pergerakan harga harian satu komoditas di satu kabupaten/kota: perubahan harga,
-            titik tertinggi dan terendah, serta tingkat fluktuasi (Coefficient of Variation).
-            Klik satu titik pada grafik untuk melihat rincian data pada tanggal itu.
+            Cek harga satu bahan pangan dari hari ke hari di kabupaten/kotamu: sedang naik atau turun,
+            kapan paling mahal, dan kapan paling murah. Pilih di bawah, lalu klik titik pada grafik
+            untuk melihat rincian hari itu.
         </p>
     </header>
 
@@ -124,7 +124,7 @@
         values.forEach(function (v) {
             var o = document.createElement("option");
             o.value = v;
-            o.textContent = v;
+            o.textContent = select.id === "pa-komoditas" ? window.namaKomoditas(v) : v;
             select.appendChild(o);
         });
     }
@@ -258,7 +258,7 @@
             kpi("Harga akhir", rupiah(s.harga_akhir), "Awal " + rupiah(s.harga_awal)),
             kpi("Perubahan", rupiah(s.selisih_rp), persen(s.selisih_persen)),
             kpi("Rata-rata", rupiah(s.harga_rata_rata), data.meta.total_points + " hari data"),
-            kpi("Status tren", s.status_tren, "CV " + s.volatilitas_cv + "%"),
+            kpi("Status tren", s.status_tren, "Naik-turun harga " + s.volatilitas_cv + "%"),
             kpi("Tertinggi", rupiah(s.harga_tertinggi), s.tanggal_tertinggi),
             kpi("Terendah", rupiah(s.harga_terendah), s.tanggal_terendah)
         );

@@ -29,7 +29,7 @@
                 <label for="komoditas">Komoditas</label>
                 <select id="komoditas" name="komoditas" class="control">
                     {% for c in commodities %}
-                        <option value="{{ c }}" {% if c == komoditas %}selected{% endif %}>{{ c }}</option>
+                        <option value="{{ c }}" {% if c == komoditas %}selected{% endif %}>{{ c|nama_komoditas }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -95,7 +95,7 @@
 
     <!-- GRAFIK PERINGKAT -->
     <section class="card" aria-labelledby="h-harga">
-        <h2 id="h-harga" class="t-card-title">Harga {{ komoditas }} per {{ level_label }} &mdash; {{ periode }}</h2>
+        <h2 id="h-harga" class="t-card-title">Harga {{ komoditas|nama_komoditas }} per {{ level_label }} &mdash; {{ periode }}</h2>
         {% if chart_note %}<p class="text-xs t-muted">{{ chart_note }}</p>{% endif %}
         <div id="chart-ranking" class="mt-2" style="height:24rem" role="img"
              aria-label="Diagram batang harga rata-rata per wilayah; angka lengkap ada di tabel di bawah"></div>
@@ -155,7 +155,7 @@
 </main>
 
 {% if not error %}
-<div id="pilihan" data-level="{{ level }}" data-komoditas="{{ komoditas }}" data-periode="{{ periode }}"
+<div id="pilihan" data-level="{{ level }}" data-komoditas="{{ komoditas }}" data-nama="{{ komoditas|nama_komoditas }}" data-periode="{{ periode }}"
      data-peta="{% url 'regional_clustering:index' %}" data-tren="{% url 'price_analysis:index' %}" hidden></div>
 <script src="{% static 'js/posisi_daerah.js' %}"></script>
 {{ chart_ranking|json_script:"data-ranking" }}
@@ -204,7 +204,7 @@
     Plotly.newPlot("chart-cv", [{
       type: "bar", orientation: "h",
       x: rows.map(function (r) { return r.cv; }),
-      y: rows.map(function (r) { return r.komoditas; }),
+      y: rows.map(function (r) { return window.namaKomoditas(r.komoditas); }),
       marker: { color: v("--seri") },
       hovertemplate: "%{y}<br>CV %{x:.2f}%<extra></extra>"
     }], base({
