@@ -25,7 +25,6 @@
 
     window.Daerahku = {
         ambil: function () { return pilihan; },
-        simpan: simpan,
         pantau: function (f) { pendengar.push(f); f(pilihan); }
     };
 
@@ -36,7 +35,7 @@
 
     function isi(select, nilai, kosong) {
         select.replaceChildren(new Option(kosong, ""));
-        nilai.forEach(function (v) { select.add(new Option(v, v)); });
+        nilai.forEach(function (v) { select.add(new Option(v.replace("Kota. ", "Kota "), v)); });
     }
 
     fetch(kotak.dataset.api)

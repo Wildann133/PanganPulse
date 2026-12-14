@@ -1,5 +1,6 @@
 -- Metrik "Cek Harga Wajar" untuk level kabupaten/kota dan provinsi.
--- Harga provinsi = median kabupaten/kota; median nasional = median antarprovinsi.
+-- Harga provinsi = rata-rata kabupaten/kota (sama dengan Perbandingan Wilayah).
+-- Kabupaten/kota dibandingkan dengan MEDIAN provinsinya; provinsi dengan median antarprovinsi.
 -- Parameter diganti oleh lakehouse.py: {mahal} {murah} {tajam} (persen).
 
 CREATE TABLE metrik AS
@@ -8,7 +9,8 @@ WITH kab AS (
     FROM fakta_harga f JOIN dim_wilayah w USING (wilayah_id)
 ),
 prov AS (
-    SELECT komoditas_id, provinsi AS wilayah_id, provinsi, 'provinsi' AS level, periode, MEDIAN(harga) AS harga
+    SELECT komoditas_id, provinsi AS wilayah_id, provinsi, 'provinsi' AS level, periode, AVG(harga) AS harga,
+           MEDIAN(harga) AS median_kab
     FROM kab GROUP BY komoditas_id, provinsi, periode
 ),
 nasional AS (
@@ -16,10 +18,11 @@ nasional AS (
 ),
 gabung AS (
     SELECT u.*, n.median_nasional, t.idx,
-           CASE WHEN u.level = 'kabupaten_kota' THEN p.harga ELSE n.median_nasional END AS median_pembanding,
+           CASE WHEN u.level = 'kabupaten_kota' THEN p.median_kab ELSE n.median_nasional END AS median_pembanding,
            COUNT(*) FILTER (WHERE u.level = 'kabupaten_kota')
                OVER (PARTITION BY u.komoditas_id, u.periode, u.provinsi) AS n_kabkota
-    FROM (SELECT * FROM kab UNION ALL SELECT * FROM prov) u
+    FROM (SELECT * FROM kab
+          UNION ALL SELECT komoditas_id, wilayah_id, provinsi, level, periode, harga FROM prov) u
     JOIN nasional n USING (komoditas_id, periode)
     JOIN prov p ON p.komoditas_id = u.komoditas_id AND p.provinsi = u.provinsi AND p.periode = u.periode
     JOIN dim_waktu t ON t.periode = u.periode

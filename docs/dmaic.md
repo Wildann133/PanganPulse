@@ -13,7 +13,8 @@ CTQ: jawaban "wajar atau tidak" di bawah 30 detik dan tiga klik; bahasa awam; su
 ## Measure
 
 Dihitung dari `regional_monthly_prices.csv` (235.613 baris, 514 kabupaten/kota, 38 provinsi, 13 komoditas
-lengkap, Januari 2025 – November 2026). Harga provinsi = median kabupaten/kota; nasional = median provinsi.
+lengkap, Januari 2025 – November 2026). Untuk angka analisis di bawah, harga provinsi = median kabupaten/kota dan
+nasional = median provinsi. Di aplikasi, harga provinsi = rata-rata (sama dengan Perbandingan Wilayah).
 
 | Masalah | Bukti |
 |---|---|
@@ -28,9 +29,9 @@ Kebutuhan pengguna diukur lewat [survei](penelitian/survei-kebutuhan.md) dan [uj
 
 | Akar masalah | Akibat | Jawaban di produk |
 |---|---|---|
-| Data terkunci dalam berkas bulanan | Sulit membandingkan | Cek Harga Wajar |
+| Data terkunci dalam berkas bulanan | Sulit membandingkan | Label murah/wajar/mahal di Perbandingan Wilayah |
 | Angka tanpa pembanding | "Rp80.000" tidak bermakna | Median provinsi/nasional dan persentil |
-| Lonjakan baru ketahuan terlambat | Tidak sempat bereaksi | Halaman Peringatan |
+| Lonjakan baru ketahuan terlambat | Tidak sempat bereaksi | Kartu lonjakan di Ringkasan Harga |
 
 Fokus (Pareto): cabai rawit, cabai merah, bawang merah, ikan kembung. Untuk beras dan gula yang relevan adalah kesenjangan wilayah.
 
@@ -61,6 +62,6 @@ dengan dua koleksi Perbandingan Wilayah.
 | Kemudahan pakai | SUS ≥ 68 dan waktu tugas turun dibanding baseline (belum diukur) |
 | Kesegaran | DAG Airflow mingguan; bulan data dan sumber tampil di halaman |
 | Mutu | Aturan wajib di `quality.py`; gagal = data lama tetap dipakai |
-| Umpan balik | Formulir di halaman Cek Harga → koleksi `umpan_balik` (tanpa data pribadi) |
+| Umpan balik | Formulir di kartu Daerahku → koleksi `umpan_balik` (tanpa data pribadi) |
 | Regresi | Tes Django dan ETL di CI |
 | Pemulihan | Lihat [operasional](operasional.md) |
