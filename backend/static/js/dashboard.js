@@ -76,6 +76,7 @@
                 if (x[0] === "pembanding" && p === d.periode) return;
                 s.add(new Option(bln(p), p));
             });
+            if (x[0] === "pembanding" && !x[1]) s.add(new Option("Tidak ada", ""));
             s.value = x[1] || "";
         });
         [].forEach.call(document.querySelectorAll("[data-ukuran]"), function (b) {
@@ -104,7 +105,7 @@
         if (!d) return;
         var rows = d.komoditas, j = juara(rows);
         if (!rows.some(function (k) { return k.nama === state.fokus; })) state.fokus = "";
-        $("subjudul").textContent = namaWilayah(d) + " · " + bln(d.periode) + " dibandingkan " + bln(d.pembanding) +
+        $("subjudul").textContent = namaWilayah(d) + " · " + bln(d.periode) + (d.pembanding ? " dibandingkan " + bln(d.pembanding) : "") +
             " · harga " + (d.ukuran === "median" ? "median" : "rata-rata");
         var pilihan = $("komoditas");
         pilihan.replaceChildren(new Option("Semua komoditas", ""));
@@ -162,7 +163,8 @@
             if (!k) c.append(el("b", "–"), el("div", "Tidak ada", "t-muted"));
             else if (x[2] === "harga") {
                 var ket = el("div", null, "t-muted kecil");
-                ket.append(el("span", pct(k.perubahan_pct), kelasArah(k.perubahan_pct)), " vs " + bln(d.pembanding));
+                if (d.pembanding) ket.append(el("span", pct(k.perubahan_pct), kelasArah(k.perubahan_pct)), " vs " + bln(d.pembanding));
+                else ket.textContent = "belum ada pembanding";
                 c.append(el("b", rp(k.nilai)), el("div", nama(k.nama), "nama"), ket);
             } else c.append(el("b", (k.perubahan_pct > 0 ? "▲ " : "▼ ") + pct(k.perubahan_pct), kelasArah(k.perubahan_pct)), el("div", nama(k.nama), "nama"), el("div", (k.perubahan_pct > 0 ? "naik " : "turun ") + rp(Math.abs(Math.round(k.nilai) - Math.round(k.nilai_pembanding))) + " · " + rp(k.nilai_pembanding) + " → " + rp(k.nilai), "t-muted kecil"));
             wadah.append(c);
@@ -183,7 +185,7 @@
             if (s) maksHarga = Math.max(maksHarga, s[s.length - 1][1]);
         });
         var kolom = [
-            ["nama", "Komoditas"], ["lalu", bln(d.pembanding)], ["harga", bln(d.periode)], ["ubah", "Perubahan"],
+            ["nama", "Komoditas"], ["lalu", d.pembanding ? bln(d.pembanding) : "Pembanding"], ["harga", bln(d.periode)], ["ubah", "Perubahan"],
             ["rentang", daerah ? "vs rata-rata wilayah lain" : "Rentang antarprovinsi"]
         ];
         var nilai = {
@@ -448,7 +450,8 @@
     // Tombol Reset memakai id dk-hapus, jadi daerahku.js juga mengosongkan pilihan daerah.
     $("dk-hapus").addEventListener("click", function () {
         state.periode = ""; state.pembanding = ""; state.ukuran = "rata_rata"; state.ambang = 10; state.tandai = "naik";
-        state.urut = "ubah"; state.arahUrut = -1; state.fokus = "";
+        state.urut = "ubah"; state.arahUrut = -1; state.fokus = ""; state.batasLonjak = 8;
+        $("tingkat").value = "provinsi";
         muat();
     });
     // Teks bawaan daerahku.js "Pilih provinsi" diganti: kosong di halaman ini berarti nasional.
