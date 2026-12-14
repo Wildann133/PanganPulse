@@ -97,4 +97,3 @@ class RegionalClusteringDataTests(SimpleTestCase):
             self.assertTrue(info.get("sourceNames"), name)
         self.assertEqual(self.data["commodities"]["GULA PASIR"]["sourceNames"],
                          {"2025": "GULA PASIR", "2026": "GULA PASIR CURAH"})
-

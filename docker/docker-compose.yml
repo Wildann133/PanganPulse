@@ -59,7 +59,7 @@ services:
       - "127.0.0.1:6379:6379"
     command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
 
-  # Airflow (orkestrasi pipeline ETL Regional Comparison): http://localhost:8080  (login admin / admin)
+  # Airflow (orkestrasi pipeline PanganPulse): http://localhost:8080  (login admin / admin)
   # Pertama kali dijalankan butuh `--build` karena image dibuat dari docker/Dockerfile.airflow.
   airflow:
     build:
@@ -76,6 +76,9 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/state/airflow.db
+      AIRFLOW__LOGGING__BASE_LOG_FOLDER: /opt/airflow/state/logs
+      PANGANPULSE_CLUSTER_OUTPUT: /opt/airflow/clustering/monthly.json
       PYTHONPATH: /opt/airflow/etl          # agar DAG bisa 'import pangan_etl'
       MONGO_URI: mongodb://mongo:27017      # di dalam Docker, MongoDB dipanggil lewat nama service
       MONGO_DB_NAME: panganpulse
@@ -85,6 +88,8 @@ services:
     volumes:
       - ../airflow/dags:/opt/airflow/dags
       - ../etl:/opt/airflow/etl
+      - ../backend/static/regional_clustering:/opt/airflow/clustering
+      - ./airflow-state:/opt/airflow/state
     command:
       - bash
       - -c
