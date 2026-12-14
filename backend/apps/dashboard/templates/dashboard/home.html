@@ -18,8 +18,11 @@
     </header>
 
     <section class="card" aria-labelledby="h-kalimat">
-        <h2 id="h-kalimat" class="label">Intinya (seluruh Indonesia)</h2>
-        <p id="kalimat" class="t-card-title mt-1" aria-live="polite">Memuat ringkasan…</p>
+        <h2 id="h-kalimat" class="label">Kabar harga</h2>
+        <div aria-live="polite">
+            <p id="kabar-judul" class="t-h1 mt-1">Memuat kabar harga…</p>
+            <div id="kabar-isi"></div>
+        </div>
     </section>
 
     {% include "partials/daerahku.html" with isi="daerah-isi" %}

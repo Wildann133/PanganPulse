@@ -135,7 +135,7 @@
 
     // ---------- render ----------
     function tampilkan(d) {
-        $("kalimat").textContent = d.kalimat;
+        renderKabar(d);
         muatDaerah();
         isiPeriode(d);
         isiPembanding(d);
@@ -298,6 +298,49 @@
             sel.appendChild(o);
         });
         sel.value = state.komoditasTren;
+    }
+
+    // ---------- kabar harga (bahasa sehari-hari, angka dalam rupiah) ----------
+    function daftarKabar(judulBagian, kelasPanah, panah, rows) {
+        var bagian = el("div");
+        var h = el("p", null, "label mb-1");
+        var ikon = el("span", panah + " ", kelasPanah);
+        ikon.setAttribute("aria-hidden", "true");
+        h.appendChild(ikon);
+        h.appendChild(document.createTextNode(judulBagian));
+        bagian.appendChild(h);
+        var ul = el("ul", null, "rank");
+        rows.forEach(function (k) {
+            var li = document.createElement("li");
+            var kiri = el("span");
+            kiri.appendChild(el("strong", judul(k.nama)));
+            kiri.appendChild(el("span", "dari " + rupiah(k.nilai_pembanding) + " jadi " + rupiah(k.nilai), "block text-sm t-ink2 num"));
+            var selisih = Math.round(k.nilai) - Math.round(k.nilai_pembanding);
+            li.appendChild(kiri);
+            li.appendChild(el("strong", (selisih > 0 ? "naik " : "turun ") + rupiah(Math.abs(selisih)), "num " + (selisih > 0 ? "up" : "down")));
+            ul.appendChild(li);
+        });
+        bagian.appendChild(ul);
+        return bagian;
+    }
+
+    function renderKabar(d) {
+        var box = $("kabar-isi");
+        $("h-kalimat").textContent = "Kabar harga " + labelPeriode(d.periode) + " · seluruh Indonesia";
+        $("kabar-judul").textContent = d.judul_kabar;
+        box.replaceChildren();
+        if (!d.pembanding) return;
+
+        var naik = d.kpi.lonjakan, turun = d.kpi.turun_terbesar;
+        var grid = el("div", null, "grid lg:grid-cols-2 gap-5 mt-3");
+        if (naik.length) grid.appendChild(daftarKabar("Harga naik", "arrow-up", "▲", naik.slice(0, 3)));
+        if (turun) grid.appendChild(daftarKabar("Turun paling banyak", "arrow-down", "▼", [turun]));
+        box.appendChild(grid);
+
+        var catatan = "Dibanding " + labelPeriode(d.pembanding) + ". Disebut naik bila harganya naik " + d.ambang_lonjakan + "% atau lebih" +
+            (naik.length > 3 ? " (" + (naik.length - 3) + " komoditas lain ada di grafik di bawah)" : "") +
+            ". Angka yang dipakai adalah harga " + (d.ukuran === "median" ? "tengah" : "rata-rata") + " dari seluruh daerah, jadi harga di pasarmu bisa berbeda.";
+        box.appendChild(el("p", catatan, "text-xs t-muted mt-3"));
     }
 
     // ---------- panel Daerahku ----------

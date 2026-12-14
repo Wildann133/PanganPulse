@@ -132,21 +132,23 @@ class DaerahkuTests(SimpleTestCase):
         self.assertEqual(resp.status_code, 503)
 
 
-class KalimatRingkasanTests(SimpleTestCase):
+class JudulKabarTests(SimpleTestCase):
     def kpi(self, sekarang, sebelumnya):
         lama = {k: dok(v) for k, v in sebelumnya.items()}
         return services.susun_kpi(services.bandingkan({k: dok(v) for k, v in sekarang.items()}, lama, "median"))
 
-    def test_menyebut_lonjakan_dan_penurunan(self):
-        teks = services.kalimat_ringkasan("2026-10", "2026-09", self.kpi({"CABAI RAWIT": 125, "TELUR": 90},
-                                          {"CABAI RAWIT": 100, "TELUR": 100}), 10.0)
-        self.assertEqual(teks, "Pada Oktober 2026 dibanding September 2026, 1 komoditas naik 10% atau lebih: "
-                               "Cabai Rawit +25,0%. Turun paling besar: Telur -10,0%.")
+    def test_menyebut_yang_naik_dan_turun(self):
+        kpi = self.kpi({"CABAI MERAH": 125, "TELUR": 90}, {"CABAI MERAH": 100, "TELUR": 100})
+        self.assertEqual(services.judul_kabar("2026-09", kpi), "Cabai Merah naik, Telur turun")
 
-    def test_tanpa_lonjakan_dan_tanpa_pembanding(self):
+    def test_lebih_dari_dua_disingkat(self):
+        kpi = self.kpi({"A": 150, "B": 140, "C": 130, "D": 120}, {"A": 100, "B": 100, "C": 100, "D": 100})
+        self.assertEqual(services.judul_kabar("2026-09", kpi), "Harga A, B, dan 2 lainnya naik")
+
+    def test_tanpa_kenaikan_dan_tanpa_pembanding(self):
         kpi = self.kpi({"A": 101}, {"A": 100})
-        self.assertIn("tidak ada komoditas yang naik 10%", services.kalimat_ringkasan("2026-10", "2026-09", kpi, 10.0))
-        self.assertIn("Belum ada bulan pembanding", services.kalimat_ringkasan("2025-01", None, kpi, 10.0))
+        self.assertEqual(services.judul_kabar("2026-09", kpi), "Tidak ada kenaikan harga yang besar")
+        self.assertIn("Belum ada bulan sebelumnya", services.judul_kabar(None, kpi))
 
 
 class HalamanDashboardTests(SimpleTestCase):
