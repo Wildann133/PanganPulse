@@ -1,8 +1,8 @@
 """
 Tahap LOAD: memasukkan hasil Regional Comparison ke MongoDB.
 
-Strategi sederhana: hapus isi koleksi lama, lalu isi ulang (idempotent -
-dijalankan berkali-kali hasilnya sama, tidak menggandakan data).
+Koleksi diganti secara atomik (lihat publish.py). Tetap idempotent: dijalankan
+berkali-kali hasilnya sama, tidak menggandakan data.
 """
 import pandas as pd
 from pymongo import ASCENDING, MongoClient
@@ -15,9 +15,7 @@ from .config import (
     MONGO_DB_NAME,
     MONGO_URI,
 )
-
-BATCH_SIZE = 20_000
-
+from .publish import atomic_replace
 
 def get_db():
     client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=5000)
@@ -30,29 +28,24 @@ def _to_records(df):
     return clean.to_dict("records")
 
 
-def _replace_collection(collection, df):
-    collection.delete_many({})
-    records = _to_records(df)
-    for start in range(0, len(records), BATCH_SIZE):
-        collection.insert_many(records[start:start + BATCH_SIZE])
-    return len(records)
-
-
-def create_indexes(db):
-    db[COLLECTION_PRICES].create_index(
+def _index_prices(collection):
+    collection.create_index(
         [("level", ASCENDING), ("periode", ASCENDING),
          ("komoditas", ASCENDING), ("peringkat", ASCENDING)]
     )
-    db[COLLECTION_PRICES].create_index(
+    collection.create_index(
         [("level", ASCENDING), ("kode_wilayah", ASCENDING),
          ("komoditas", ASCENDING), ("periode", ASCENDING)]
     )
     # Panel "Daerahku": semua komoditas satu wilayah pada satu periode
-    db[COLLECTION_PRICES].create_index(
+    collection.create_index(
         [("level", ASCENDING), ("periode", ASCENDING),
          ("provinsi", ASCENDING), ("nama_wilayah", ASCENDING)]
     )
-    db[COLLECTION_SUMMARY].create_index(
+
+
+def _index_summary(collection):
+    collection.create_index(
         [("level", ASCENDING), ("periode", ASCENDING), ("komoditas", ASCENDING)],
         unique=True,
     )
@@ -67,9 +60,9 @@ def run_load(db=None):
     )
     summary = pd.read_csv(COMPARISON_SUMMARY_CSV)
 
-    n_prices = _replace_collection(db[COLLECTION_PRICES], prices)
-    n_summary = _replace_collection(db[COLLECTION_SUMMARY], summary)
-    create_indexes(db)
+    # Staging + rename: halaman tidak pernah melihat koleksi kosong atau setengah terisi
+    n_prices = atomic_replace(db, COLLECTION_PRICES, _to_records(prices), _index_prices)
+    n_summary = atomic_replace(db, COLLECTION_SUMMARY, _to_records(summary), _index_summary)
 
     return {
         "database": db.name,

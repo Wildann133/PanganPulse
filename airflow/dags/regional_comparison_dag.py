@@ -3,6 +3,7 @@ DAG Airflow: pipeline ETL fitur Regional Comparison.
 
   cek_file_mentah -> arsip_ke_minio -> bersihkan_ringkas_bulanan -> hitung_metrik
                   -> muat_ke_mongodb -> validasi_data
+  (cabang)        -> bangun_silver_gold -> publish_gold_atomik
 
 Setiap task hanya memanggil fungsi di etl/pangan_etl/, jadi logika yang sama
 juga bisa dijalankan manual lewat terminal (python -m pangan_etl.run_pipeline).
@@ -60,18 +61,20 @@ def regional_comparison_pipeline():
         from pangan_etl.load_mongo import validate_load
         return validate_load()
 
+    @task
+    def bangun_silver_gold(_etl):
+        from pangan_etl.lakehouse import run_lakehouse
+        return run_lakehouse()
+
+    @task
+    def publish_gold_atomik(_gold):
+        from pangan_etl.publish import publish_gold
+        return publish_gold()
+
     # Urutan eksekusi: tiap task menunggu hasil task sebelumnya
-    validasi_data(
-        muat_ke_mongodb(
-            hitung_metrik(
-                bersihkan_ringkas_bulanan(
-                    arsip_ke_minio(
-                        cek_file_mentah()
-                    )
-                )
-            )
-        )
-    )
+    bulanan = bersihkan_ringkas_bulanan(arsip_ke_minio(cek_file_mentah()))
+    validasi_data(muat_ke_mongodb(hitung_metrik(bulanan)))
+    publish_gold_atomik(bangun_silver_gold(bulanan))
 
 
 regional_comparison_pipeline()

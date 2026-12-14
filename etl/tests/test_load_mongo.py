@@ -8,6 +8,7 @@ import bson
 import mongomock
 
 from pangan_etl import load_mongo
+from pangan_etl.publish import atomic_replace
 from pangan_etl.regional_metrics import compute_regional_comparison
 from tests.test_regional_metrics import sample_monthly
 
@@ -24,8 +25,8 @@ class LoadMongoTest(unittest.TestCase):
     def test_replace_collection_tidak_menggandakan_data(self):
         prices, _ = compute_regional_comparison(sample_monthly())
         col = mongomock.MongoClient().db.coll
-        load_mongo._replace_collection(col, prices)
-        load_mongo._replace_collection(col, prices)  # dijalankan dua kali
+        atomic_replace(col.database, col.name, load_mongo._to_records(prices))
+        atomic_replace(col.database, col.name, load_mongo._to_records(prices))  # dijalankan dua kali
         self.assertEqual(col.count_documents({}), len(prices))
 
 
