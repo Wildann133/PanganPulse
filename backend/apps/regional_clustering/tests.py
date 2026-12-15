@@ -23,11 +23,14 @@ class RegionalClusteringPageTests(SimpleTestCase):
         self.assertContains(response, "regional_clustering.js")
         self.assertContains(response, 'id="rc-source"')
 
-    def test_researcher_options_and_daerahku(self):
+    def test_algorithm_options_and_period_filters(self):
         response = self.client.get(reverse("regional_clustering:index"))
-        self.assertContains(response, "Opsi untuk peneliti")
-        self.assertContains(response, 'id="daerahku"')
-        self.assertContains(response, 'id="rc-papua"')
+        self.assertContains(response, "Opsi algoritma")
+        self.assertContains(response, 'id="rc-frequency"')
+        self.assertContains(response, 'value="annual"')
+        self.assertContains(response, 'id="rc-province"')
+        self.assertNotContains(response, 'id="daerahku"')
+        self.assertNotContains(response, 'id="rc-papua"')
 
     def test_url_is_klaster_wilayah(self):
         self.assertEqual(reverse("regional_clustering:index"), "/klaster-wilayah/")
@@ -54,7 +57,7 @@ class RegionalClusteringDataTests(SimpleTestCase):
     def test_required_keys(self):
         for key in ("latest_month", "months", "models", "commodities", "columns", "rows"):
             self.assertIn(key, self.data)
-        self.assertEqual(self.data["models"], ["K-Means", "GMM", "Ward"])
+        self.assertEqual(self.data["models"], ["K-Means"])
         self.assertEqual(self.data["latest_month"], self.data["months"][-1])
 
     def test_geojson_has_38_provinces(self):

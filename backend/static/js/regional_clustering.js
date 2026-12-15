@@ -9,10 +9,11 @@
 
     function $(id) { return document.getElementById(id); }
     var el = {
-        commodity: $("rc-commodity"), month: $("rc-month"), model: $("rc-model"), province: $("rc-province"),
+        commodity: $("rc-commodity"), month: $("rc-month"), province: $("rc-province"),
         source: $("rc-source"), map: $("rc-map"), counts: $("rc-counts"), summary: $("rc-summary"),
         detailTitle: $("rc-detail-title"), detail: $("rc-detail"), error: $("rc-error"),
-        score: $("rc-score"), papua: $("rc-papua")
+        score: $("rc-score"), frequency: $("rc-frequency"), periodLabel: $("rc-period-label"),
+        coverage: $("rc-coverage"), yearComparison: $("rc-year-comparison"), yearPrices: $("rc-year-prices")
     };
 
     // "DAERAH ISTIMEWA YOGYAKARTA" (peta) dan "DI Yogyakarta" (data) harus berujung pada kunci yang sama.
@@ -59,17 +60,19 @@
 
     function start(data, geo) {
         // Baris berbentuk larik agar berkas kecil; ubah jadi objek berdasarkan daftar kolom.
-        var rows = data.rows.map(function (r) {
-            var o = {};
-            data.columns.forEach(function (c, i) { o[c] = r[i]; });
-            return o;
-        });
+        function unpack(result) {
+            return result.rows.map(function (row) {
+                return Object.fromEntries(result.columns.map(function (column, i) { return [column, row[i]]; }));
+            });
+        }
+        var monthlyRows = unpack(data);
+        var annual = data.annual;
+        var annualRows = annual ? unpack(annual) : [];
+        el.frequency.options[1].disabled = !annualRows.length;
+        el.frequency.value = "monthly";
 
         fill(el.commodity, Object.keys(data.commodities).sort());
         [].forEach.call(el.commodity.options, function (o) { o.text = window.namaKomoditas(o.value); });
-        fill(el.month, data.months);
-        fill(el.model, data.models);
-        el.month.value = data.latest_month;
 
         var countValues = LABELS.map(function (label, index) {
             var card = document.createElement("div");
@@ -92,7 +95,6 @@
             el.counts.append(card);
             return { value: value, range: range };
         });
-        var milikku = null; // kunci provinsi "Daerahku"
 
         // Gambar provinsi
         var shapes = new Map();
@@ -122,25 +124,27 @@
 
         function choose(id) { el.province.value = id; draw(); }
 
-        function level(row, model) {
+        function level(row) {
             if (!row) { return NO_DATA; }
-            var v = row[model];
+            var v = row["K-Means"];
             return v === null || v === undefined ? NO_DATA : v;
         }
 
         function draw() {
-            var commodity = el.commodity.value, month = el.month.value, model = el.model.value;
-            var info = data.commodities[commodity];
+            var commodity = el.commodity.value, month = el.month.value;
+            var yearly = el.frequency.value === "annual";
+            var info = (yearly ? annual : data).commodities[commodity];
+            var rows = yearly ? annualRows : monthlyRows;
             var monthRows = rows.filter(function (r) { return r.commodity === commodity && r.month === month; });
             drawBenchmark(monthRows);
             var lookup = new Map(monthRows.map(function (r) { return [key(r.province), r]; }));
 
             var counts = [0, 0, 0, 0];
             shapes.forEach(function (shape, id) {
-                var row = lookup.get(id), lvl = level(row, model);
+                var row = lookup.get(id), lvl = level(row);
                 counts[lvl] += 1;
-                shape.path.setAttribute("class", "rc-fill-" + lvl + (id === milikku ? " is-mine" : "") + (id === el.province.value ? " is-selected" : ""));
-                var tip = shape.name + (id === milikku ? " (daerahmu)" : "") + " · " + LABELS[lvl];
+                shape.path.setAttribute("class", "rc-fill-" + lvl + (id === el.province.value ? " is-selected" : ""));
+                var tip = shape.name + " · " + LABELS[lvl];
                 if (row) { tip += " · " + rupiah(row.price) + " · indeks " + number(row.ratio); }
                 shape.path.firstChild.textContent = tip;
                 shape.path.setAttribute("aria-label", tip);
@@ -148,19 +152,25 @@
 
             // Nama komoditas pada file sumber untuk tahun bulan terpilih (pipeline menyamakan nama antartahun).
             var sourceName = info.sourceNames && info.sourceNames[month.slice(0, 4)];
-            el.source.textContent = !monthRows.length ? "Tidak ada observasi untuk bulan ini."
+            el.source.textContent = !monthRows.length ? "Tidak ada observasi untuk periode ini."
                 : sourceName ? "Nama pada sumber: " + sourceName : "";
+            el.coverage.hidden = !yearly;
+            el.coverage.textContent = yearly
+                ? "Cakupan " + month + ": " + (info.covered_months[month] || 0) +
+                    " dari 12 bulan memiliki data. Harga tahunan dihitung dari observasi yang tersedia."
+                : "";
 
             countValues.forEach(function (item, i) { item.value.textContent = counts[i]; });
             // Rentang indeks tiap klaster pada bulan dan komoditas terpilih.
             countValues.forEach(function (item, i) {
-                var r = monthRows.filter(function (x) { return level(x, model) === i; }).map(function (x) { return x.ratio; });
+                var r = monthRows.filter(function (x) { return level(x) === i; }).map(function (x) { return x.ratio; });
                 var lo = number(Math.min.apply(null, r)), hi = number(Math.max.apply(null, r));
                 item.range.textContent = i === NO_DATA || !r.length ? "" : " (indeks " + (lo === hi ? lo : lo + "–" + hi) + ")";
             });
 
-            var score = info.scores[model];
-            el.score.textContent = score !== undefined ? "Skor silhouette " + model + " untuk komoditas ini: " + score : "";
+            var score = info.scores["K-Means"];
+            el.score.textContent = "K-Means" + (score === undefined ? "" :
+                " · Skor silhouette " + (yearly ? "tahunan" : "bulanan") + ": " + score);
             el.summary.textContent = (shapes.size - counts[NO_DATA]) + "/" + shapes.size + " provinsi berklaster";
 
             var sel = shapes.get(el.province.value);
@@ -172,23 +182,39 @@
                 el.detail.textContent = "Tidak ada observasi untuk pilihan ini.";
             } else {
                 var beda = Math.round(row.ratio - 100);
-                el.detail.textContent = LABELS[level(row, model)] + ". Harga tengah " + rupiah(row.price) + ", " +
+                el.detail.textContent = LABELS[level(row)] + ". Harga tengah " + rupiah(row.price) + ", " +
                     (beda === 0 ? "setara dengan provinsi pada umumnya"
                         : Math.abs(beda) + "% lebih " + (beda > 0 ? "mahal" : "murah") + " daripada provinsi pada umumnya") +
                     " (indeks " + number(row.ratio) + "). Dihitung dari " + row.regions + " kabupaten/kota.";
             }
-
-            var papua = sel && /PAPUA/.test(el.province.value);
-            el.papua.hidden = !papua;
-            el.papua.textContent = papua ? "Baca dengan hati-hati: tiap provinsi di Papua hanya punya sedikit kabupaten/kota" +
-                (row ? " (bulan ini dihitung dari " + row.regions + ")" : "") +
-                ", jadi satu atau dua daerah bisa banyak mengubah angkanya. Data ini juga tidak mencatat ongkos kirim, " +
-                "sehingga belum bisa menjelaskan mengapa harganya berbeda." : "";;
+            el.yearComparison.hidden = !yearly || !sel;
+            el.yearPrices.replaceChildren();
+            if (yearly && sel) {
+                var provinceYears = new Map(annualRows.filter(function (r) {
+                    return r.commodity === commodity && key(r.province) === el.province.value;
+                }).map(function (r) { return [r.month, r]; }));
+                info.months.forEach(function (year) {
+                    var observation = provinceYears.get(year);
+                    var card = document.createElement("div");
+                    card.className = "card";
+                    var label = document.createElement("dt");
+                    label.textContent = year + " · cakupan nasional " + info.covered_months[year] + "/12 bulan";
+                    label.className = "text-sm t-ink2";
+                    var value = document.createElement("dd");
+                    value.className = "mt-1 t-kpi num";
+                    value.textContent = observation ? rupiah(observation.price) : "Data kurang";
+                    card.append(label, value);
+                    el.yearPrices.append(card);
+                });
+            }
         }
 
-        function onCommodityChange() {
-            var months = data.commodities[el.commodity.value].months;
-            if (months.indexOf(el.month.value) === -1) { el.month.value = months[months.length - 1]; }
+        function updatePeriods(preferred) {
+            var yearly = el.frequency.value === "annual";
+            var months = (yearly ? annual : data).commodities[el.commodity.value].months;
+            el.periodLabel.textContent = yearly ? "Tahun" : "Bulan";
+            fill(el.month, months);
+            el.month.value = months.includes(preferred) ? preferred : months[months.length - 1];
             draw();
         }
 
@@ -197,19 +223,25 @@
         var minta = query.get("komoditas");
         var tidakAda = !!minta && !data.commodities[minta];
         if (data.commodities[minta]) { el.commodity.value = minta; }
-        if (data.months.indexOf(query.get("bulan")) !== -1) { el.month.value = query.get("bulan"); }
+        var preferred = query.get("bulan");
+        if (annualRows.length && annual.months.includes(query.get("tahun"))) {
+            el.frequency.value = "annual";
+            preferred = query.get("tahun");
+        }
         var dariTautan = key(query.get("provinsi") || "");
 
-        window.Daerahku.pantau(function (dk) {
-            milikku = dk && shapes.has(key(dk.provinsi)) ? key(dk.provinsi) : null;
-            el.province.value = milikku || "";
-            draw();
-        });
         if (shapes.has(dariTautan)) { el.province.value = dariTautan; }
 
-        el.commodity.addEventListener("change", onCommodityChange);
-        [el.month, el.model, el.province].forEach(function (c) { c.addEventListener("change", draw); });
-        onCommodityChange();
+        el.commodity.addEventListener("change", function () { updatePeriods(el.month.value); });
+        el.frequency.addEventListener("change", function () {
+            var previous = el.month.value;
+            var matchingMonths = data.commodities[el.commodity.value].months.filter(function (m) {
+                return m.startsWith(previous);
+            });
+            updatePeriods(el.frequency.value === "annual" ? previous.slice(0, 4) : matchingMonths.at(-1));
+        });
+        [el.month, el.province].forEach(function (c) { c.addEventListener("change", draw); });
+        updatePeriods(preferred);
         el.counts.hidden = false;
         if (tidakAda) {
             el.source.textContent = minta + " tidak tersedia di peta (hanya komoditas yang tercatat di 2025 dan 2026). " +

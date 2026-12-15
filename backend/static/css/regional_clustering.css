@@ -9,7 +9,6 @@
 .rc-map { display: block; width: 100%; height: auto; }
 .rc-map path { stroke: var(--axis); stroke-width: 0.6; fill-rule: evenodd; cursor: pointer; }
 .rc-map path:hover, .rc-map path:focus-visible, .rc-map path.is-selected { stroke: var(--ink); stroke-width: 1.6; outline: none; }
-.rc-map path.is-mine { stroke: var(--primary-ink); stroke-width: 2.4; stroke-dasharray: 4 2; }
 .rc-fill-0 { fill: var(--cl-0); }
 .rc-fill-1 { fill: var(--cl-1); }
 .rc-fill-2 { fill: var(--cl-2); }

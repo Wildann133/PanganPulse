@@ -81,6 +81,22 @@ def test_build_result_structure_and_labels():
     assert all(r["K-Means"] == 2 for r in priciest)
 
 
+def test_annual_prices_are_weighted_by_observation_count():
+    monthly = make_monthly(months=("2025-01", "2025-02", "2026-01"))
+    january = monthly.periode.eq("2025-01")
+    february = monthly.periode.eq("2025-02")
+    monthly.loc[january, "n_obs"] = 1
+    monthly.loc[february, "n_obs"] = 3
+    monthly.loc[february, "harga_rata2"] += 400
+
+    annual = rc.build_result(monthly, min_months=1)["annual"]
+    rows = [dict(zip(annual["columns"], row)) for row in annual["rows"]]
+    province = next(row for row in rows if row["month"] == "2025" and row["province"] == "PROV0")
+    assert province["price"] == 10_310
+    assert province["regions"] == 3
+    assert annual["commodities"]["BERAS MEDIUM"]["covered_months"] == {"2025": 2, "2026": 1}
+
+
 def test_main_writes_json(tmp_path):
     months = tuple(f"2025-{m:02d}" for m in range(1, 13))
     source = tmp_path / "monthly.csv"

@@ -10,7 +10,7 @@ Langkah:
   2. Indeks relatif = 100 * harga provinsi / median harga seluruh provinsi
      (komoditas dan bulan yang sama). Indeks 100 = setara median nasional provinsi.
   3. Per komoditas, indeks seluruh bulan dikelompokkan jadi 3 klaster
-     (0 = relatif rendah, 1 = menengah, 2 = relatif tinggi) dengan tiga algoritma.
+     (0 = relatif rendah, 1 = menengah, 2 = relatif tinggi) dengan K-Means.
 
 Cara pakai (dari root proyek):
     python etl/regional_clustering_monthly.py
@@ -21,9 +21,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.cluster import AgglomerativeClustering, KMeans
+from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
-from sklearn.mixture import GaussianMixture
 
 from .config import COMMODITY_MAPPING, MONTHLY_PRICES_CSV, RAW_DIR, RAW_FILES, SOURCE_FORMATS
 
@@ -40,17 +39,8 @@ EXTRA_ALIASES = {
     "IKAN KEMBUNG/IKAN GEMBUNG/ IKAN BANYAR/IKAN GEMBOLO/ IKAN ASO-ASO": "IKAN KEMBUNG",
 }
 
-MODEL_NAMES = ["K-Means", "GMM", "Ward"]
+MODEL_NAMES = ["K-Means"]
 COLUMNS = ["month", "province", "commodity", "price", "regions", "ratio", *MODEL_NAMES]
-
-
-def make_models():
-    """Model baru untuk tiap komoditas (seed tetap agar hasil bisa direproduksi)."""
-    return {
-        "K-Means": KMeans(N_CLUSTERS, n_init=20, random_state=42),
-        "GMM": GaussianMixture(N_CLUSTERS, n_init=10, random_state=42),
-        "Ward": AgglomerativeClustering(N_CLUSTERS, linkage="ward"),
-    }
 
 
 def load_monthly_prices(path=MONTHLY_PRICES_CSV) -> pd.DataFrame:
@@ -128,26 +118,21 @@ def cluster_ratios(x: np.ndarray):
     Mengembalikan (label_per_model, skor_silhouette). Label diurutkan menurut
     rata-rata indeks: 0 = paling rendah, 2 = paling tinggi.
     """
-    labels_out, scores = {}, {}
     if len(x) <= N_CLUSTERS or len(np.unique(x)) < N_CLUSTERS:
-        return labels_out, scores
-    for name, model in make_models().items():
-        labels = model.fit_predict(x)
-        groups = sorted(set(labels), key=lambda g: x[labels == g].mean())
-        if len(groups) != N_CLUSTERS:
-            continue
-        rank = {g: i for i, g in enumerate(groups)}
-        labels_out[name] = np.array([rank[g] for g in labels])
-        scores[name] = round(float(silhouette_score(x, labels)), 4)
-    return labels_out, scores
+        return {}, {}
+    labels = KMeans(N_CLUSTERS, n_init=20, random_state=42).fit_predict(x)
+    groups = sorted(set(labels), key=lambda g: x[labels == g].mean())
+    if len(groups) != N_CLUSTERS:
+        return {}, {}
+    rank = {g: i for i, g in enumerate(groups)}
+    return (
+        {"K-Means": np.array([rank[g] for g in labels])},
+        {"K-Means": round(float(silhouette_score(x, labels)), 4)},
+    )
 
 
-def build_result(monthly: pd.DataFrame, min_months: int = MIN_MONTHS,
-                 min_provinces: int = MIN_PROVINCES, names: dict = None) -> dict:
-    local = add_relative_index(province_prices(monthly))
-    keep = select_commodities(local, min_months)
-    local = local[local["komoditas"].isin(keep)].copy()
-
+def build_period_result(prices: pd.DataFrame, min_provinces: int, names: dict) -> dict:
+    local = add_relative_index(prices)
     for name in MODEL_NAMES:
         local[name] = np.nan
 
@@ -173,14 +158,41 @@ def build_result(monthly: pd.DataFrame, min_months: int = MIN_MONTHS,
 
     months = sorted(local["periode"].unique())
     return {
-        "source": "regional_monthly_prices.csv",
-        "source_observations": int(monthly["n_obs"].sum()) if "n_obs" in monthly else None,
         "latest_month": months[-1] if months else None,
         "months": months,
         "models": MODEL_NAMES,
         "commodities": catalog,
         "columns": COLUMNS,
         "rows": table,
+    }
+
+
+def build_result(monthly: pd.DataFrame, min_months: int = MIN_MONTHS,
+                 min_provinces: int = MIN_PROVINCES, names: dict = None) -> dict:
+    provinces = province_prices(monthly)
+    keep = select_commodities(provinces, min_months)
+    result = build_period_result(provinces[provinces["komoditas"].isin(keep)], min_provinces, names)
+
+    # Rata-rata tahunan kabupaten/kota berbobot jumlah observasi, lalu median provinsi.
+    source = monthly.assign(komoditas=monthly["komoditas"].replace(EXTRA_ALIASES))
+    source = source[source["komoditas"].isin(keep)].copy()
+    source["tahun"] = source["periode"].str[:4]
+    source["bobot"] = source["n_obs"] if "n_obs" in source else 1
+    source["total_harga"] = source["harga_rata2"] * source["bobot"]
+    annual = source.groupby(["tahun", "provinsi", "kabupaten_kota", "komoditas"], as_index=False).agg(
+        total_harga=("total_harga", "sum"), bobot=("bobot", "sum")
+    )
+    annual["harga_rata2"] = annual["total_harga"] / annual["bobot"]
+    yearly = build_period_result(province_prices(annual.rename(columns={"tahun": "periode"})), min_provinces, names)
+    coverage = source.groupby(["komoditas", "tahun"])["periode"].nunique()
+    for commodity, info in yearly["commodities"].items():
+        info["covered_months"] = {year: int(coverage.loc[commodity, year]) for year in info["months"]}
+
+    return {
+        **result,
+        "source": "regional_monthly_prices.csv",
+        "source_observations": int(monthly["n_obs"].sum()) if "n_obs" in monthly else None,
+        "annual": yearly,
     }
 
 
